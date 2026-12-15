@@ -62,7 +62,8 @@ BEGIN
         CREATE ROLE traza_bi LOGIN PASSWORD 'cambiar_esta_clave';
     END IF;
 END $$;
-GRANT CONNECT ON DATABASE trazabilidad TO traza_bi;
+-- Permiso de conexión sobre la base actual, sea cual sea su nombre (trazabilidad, trazabilidad_prueba, ...)
+DO $$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO traza_bi', current_database()); END $$;
 GRANT USAGE ON SCHEMA public TO traza_bi;
 GRANT SELECT ON vista_laboratorio_detalle, vista_produccion_balance, vista_mediciones_detalle,
                 vista_agentes_resumen, vista_carta_control TO traza_bi;

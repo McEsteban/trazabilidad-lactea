@@ -45,15 +45,18 @@ jobs:
         working-directory: backend
         run: |
           nohup uvicorn main:app --host 127.0.0.1 --port 8000 > ../backend.log 2>&1 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/operarios >/dev/null && exit 0; sleep 1; done
-          cat ../backend.log; exit 1
+          for i in $(seq 1 45); do curl -sf http://127.0.0.1:8000/operarios >/dev/null && exit 0; sleep 1; done
+          echo "::error title=El backend no arrancó::$(tail -c 3000 ../backend.log | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+          exit 1
       - name: Simulación de una jornada (incluye intentos de suplantación)
         run: python pruebas/simulacion_jornada.py
       - name: Ataques de inyección SQL
         run: python pruebas/seguridad_inyeccion.py
       - name: Registro del backend
         if: failure()
-        run: cat backend.log
+        run: |
+          cat backend.log
+          echo "::error title=Registro del backend::$(tail -c 3000 backend.log | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
 
   pantallas:
     name: Compilación de las pantallas

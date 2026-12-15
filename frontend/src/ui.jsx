@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 
 // Se adapta solo a la dirección desde la que se abre la app (PC o iPhone por la IP de la red).
-export const API_BASE = `http://${window.location.hostname}:8000`;
+// En producción se puede indicar con VITE_API_URL; si no, se usa el mismo equipo en el puerto 8000 (tabletas en la red local).
+export const API_BASE = (import.meta.env.VITE_API_URL || `http://${window.location.hostname}:8000`).replace(/\/$/, "");
 export const comoLista = (x) => (Array.isArray(x) ? x : []);
 const ERROR_RED = "No se pudo conectar con el servidor. Verifique que el backend esté corriendo.";
 

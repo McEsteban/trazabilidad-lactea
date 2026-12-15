@@ -19,6 +19,8 @@ Cada producto queda con un **número de lote** y se puede rastrear de punta a pu
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3-06B6D4?logo=tailwindcss&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
 
+<p align="center"><img src="docs/pantallas.png" width="900" alt="Laboratorio, firma con PIN de quien registra e inventario por lote (datos de demostración)"></p>
+
 ### Lo más destacado
 - **Firma con clave (PIN) por operario:** sin la clave correcta no se guarda nada. Bloqueo tras varios intentos fallidos.
 - **Campos numéricos a prueba de errores:** en pantalla no se pueden escribir letras, y el servidor rechaza igual textos como `12abc`, `NaN` o `Infinity`.
@@ -69,7 +71,7 @@ trazabilidad-lactea/
  Navegador (tablet/PC)  ──►  Frontend :5173  ──►  Backend :8000  ──►  PostgreSQL :5432  ◄──  Power BI
 ```
 
-> El frontend busca el backend en **el mismo equipo, puerto 8000** (`http://<equipo>:8000`).
+> El frontend busca el backend en **el mismo equipo, puerto 8000** (`http://<equipo>:8000`). Si el backend está en otra dirección, se indica al compilar con `VITE_API_URL` (por ejemplo `VITE_API_URL=https://api.mi-planta.com npm run build`).
 > Por eso lo normal es instalar las tres partes en un mismo servidor de la planta.
 
 ---
