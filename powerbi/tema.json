@@ -1,0 +1,33 @@
+{
+  "name": "Trazabilidad Láctea",
+  "dataColors": ["#0F766E", "#E0A526", "#5FA8A0", "#B85042", "#2D6A4F", "#5E6F6D", "#0F4C4A", "#F2CE74"],
+  "background": "#FFFFFF",
+  "foreground": "#1B2B2A",
+  "tableAccent": "#0F766E",
+  "good": "#2D6A4F",
+  "neutral": "#E0A526",
+  "bad": "#B85042",
+  "maximum": "#0F766E",
+  "center": "#E0A526",
+  "minimum": "#EEF5F3",
+  "textClasses": {
+    "title": { "fontFace": "Segoe UI Semibold", "fontSize": 14, "color": "#0F4C4A" },
+    "label": { "fontFace": "Segoe UI", "fontSize": 11, "color": "#1B2B2A" },
+    "callout": { "fontFace": "Segoe UI Semibold", "fontSize": 28, "color": "#0F766E" },
+    "header": { "fontFace": "Segoe UI Semibold", "fontSize": 12, "color": "#0F4C4A" }
+  },
+  "visualStyles": {
+    "*": {
+      "*": {
+        "background": [{ "color": { "solid": { "color": "#EEF5F3" } }, "transparency": 0 }],
+        "border": [{ "show": false }],
+        "visualHeader": [{ "show": false }]
+      }
+    },
+    "page": {
+      "*": {
+        "background": [{ "color": { "solid": { "color": "#FFFFFF" } }, "transparency": 0 }]
+      }
+    }
+  }
+}

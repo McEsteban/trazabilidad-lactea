@@ -1,0 +1,41 @@
+# Dependencias y entornos virtuales
+node_modules/
+.venv/
+venv/
+env/
+
+# Compilados
+dist/
+__pycache__/
+*.pyc
+
+# Archivos con contraseñas o credenciales
+.env
+.env.*
+*.env
+!.env.example
+.pgpass
+pgpass.conf
+*.pem
+*.key
+*.pfx
+*.p12
+credenciales*
+credentials*
+secrets*
+claves*
+.claude/settings.local.json
+
+# Respaldos de la base (contienen datos reales de planta)
+*.backup
+*.dump
+*.sql.gz
+trazabilidad_respaldos/
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.log

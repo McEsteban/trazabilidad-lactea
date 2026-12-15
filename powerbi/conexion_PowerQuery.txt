@@ -1,0 +1,12 @@
+// Opción recomendada: Obtener datos > Base de datos PostgreSQL (no hace falta pegar nada).
+//   Servidor: <IP o nombre del equipo con PostgreSQL>:5432      Base de datos: trazabilidad
+//   Modo: Importar. Credenciales: Base de datos > usuario traza_bi.
+//   Marcar las 5 vistas: vista_laboratorio_detalle, vista_produccion_balance, vista_mediciones_detalle,
+//   vista_agentes_resumen, vista_carta_control. Cargar.
+//
+// Opción equivalente en Editor avanzado (Consulta en blanco > Editor avanzado). Repetir cambiando el nombre de la vista:
+let
+    Origen = PostgreSQL.Database("SERVIDOR:5432", "trazabilidad"),
+    Vista = Origen{[Schema = "public", Item = "vista_carta_control"]}[Data]
+in
+    Vista
