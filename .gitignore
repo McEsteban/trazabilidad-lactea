@@ -24,6 +24,9 @@ credenciales*
 credentials*
 secrets*
 claves*
+# ...pero sí el código del sistema de PIN (no contiene claves)
+!backend/claves.py
+!pruebas/claves_demo.py
 .claude/settings.local.json
 
 # Respaldos de la base (contienen datos reales de planta)
