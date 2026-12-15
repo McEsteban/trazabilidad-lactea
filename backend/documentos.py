@@ -1,33 +1,33 @@
 """
-Trazabilidad Láctea · Documentos de entrada y salida (viajes con chofer) y saldos por lote.
-Lo comparten materia prima (proveedores) y agentes.
+Dairy Traceability · Inbound and outbound documents (trips with a driver) and balances per lot.
+Shared by raw material (suppliers) and agents.
 """
 from datetime import datetime
 import re
 from fastapi import HTTPException
 
 
-def validar_temperatura(valor, nombre="La temperatura", minimo=-30.0, maximo=60.0):
-    """Evita errores de digitación (por ejemplo 500 en lugar de 5.0). None = no se midió."""
+def validar_temperatura(valor, nombre="The temperature", minimo=-30.0, maximo=60.0):
+    """Prevents typing errors (for example 500 instead of 5.0). None = not measured."""
     from fastapi import HTTPException
     if valor is not None and not (minimo <= valor <= maximo):
-        raise HTTPException(status_code=400, detail=f"{nombre} ({valor:g} °C) está fuera de lo posible: debe estar entre {minimo:g} y {maximo:g} °C")
+        raise HTTPException(status_code=400, detail=f"{nombre} ({valor:g} °C) is impossible: it must be between {minimo:g} and {maximo:g} °C")
 
 
 def a_hora(txt):
-    """'07:30' -> time. Vacío -> None."""
+    """'07:30' -> time. Empty -> None."""
     if not txt:
         return None
     try:
         return datetime.strptime(str(txt).strip()[:5], "%H:%M").time()
     except ValueError:
-        raise HTTPException(status_code=400, detail=f"Hora inválida: {txt} (use formato HH:MM)") from None
+        raise HTTPException(status_code=400, detail=f"Invalid time: {txt} (use HH:MM format)") from None
 
 
 def insertar_movimiento(cur, tipo, operario_id, lineas, proveedor_id=None, agente_id=None, despacho_ref_id=None,
                         chofer=None, hora_llegada=None, hora_salida=None, temperatura_camion=None,
                         destino=None, observaciones=None):
-    """Crea el documento y sus renglones (lote, producto, cantidad, unidad). Devuelve el id."""
+    """Creates the document and its rows (lot, product, quantity, unit). Returns the id."""
     hl, hs = a_hora(hora_llegada), a_hora(hora_salida)
     cur.execute(
         """INSERT INTO movimientos (tipo, proveedor_id, agente_id, despacho_ref_id, chofer, hora_llegada, hora_salida,
@@ -44,7 +44,7 @@ def insertar_movimiento(cur, tipo, operario_id, lineas, proveedor_id=None, agent
 
 
 def saldo_mp(cur, lote):
-    """Materia prima: (recibido, despachado, unidad, producto) de un lote; None si no existe."""
+    """Raw material: (received, dispatched, unit, product) of a lot; None if it does not exist."""
     cur.execute("SELECT cantidad, unidad, producto FROM recepcion_materia_prima WHERE lote_mp = %s;", (lote,))
     r = cur.fetchone()
     if not r:
@@ -54,7 +54,7 @@ def saldo_mp(cur, lote):
 
 
 def saldo_pt(cur, lote):
-    """Producto terminado: unidades producidas, despachadas a agentes y devueltas; None si el lote no existe."""
+    """Finished product: units produced, dispatched to agents and returned; None if the lot does not exist."""
     cur.execute(
         """SELECT r.unidades_total AS producidas, c.producto, c.marca, c.presentacion
            FROM lotes_produccion l
@@ -78,9 +78,9 @@ def saldo_pt(cur, lote):
 _LOTE_OK = re.compile(r"^[A-Za-z0-9._-]{1,50}$")
 
 
-def validar_lote(valor: str, nombre: str = "El lote") -> str:
-    """Un lote solo lleva letras, números, punto y guion (nunca comillas, espacios ni símbolos de SQL)."""
+def validar_lote(valor: str, nombre: str = "The lot") -> str:
+    """A lot only contains letters, digits, dot and hyphen (never quotes, spaces or SQL symbols)."""
     v = (valor or "").strip()
     if not _LOTE_OK.match(v):
-        raise HTTPException(status_code=400, detail=f"{nombre} solo puede llevar letras, números, punto y guion (máximo 50).")
+        raise HTTPException(status_code=400, detail=f"{nombre} can only contain letters, digits, dot and hyphen (max 50).")
     return v

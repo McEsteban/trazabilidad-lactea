@@ -1,24 +1,24 @@
 """
-Trazabilidad Láctea · Backend de captura de calidad e inocuidad (FastAPI + PostgreSQL)
+Dairy Traceability · Quality and food-safety capture backend (FastAPI + PostgreSQL)
 
 Arranque:   python -m uvicorn main:app --host 0.0.0.0 --port 8000
-Documentación interactiva de la API:   http://localhost:8000/docs
+Interactive API documentation:   http://localhost:8000/docs
 
-Módulos (un archivo por pestaña o tema):
-  laboratorio.py          /lab/...          análisis con rangos automáticos, sensorial y fundido (mozzarella)
-  produccion.py           /prod/...         tipos y áreas, catálogo de codificación y lote automático
-  registros_produccion.py /prod/registros   todas las hojas de producción (F-...), con balance, merma y advertencias
-  materia_prima.py        /mp/...           recepción y despacho de materia prima, existencias (sin despachar más del saldo)
-  agentes.py              /agentes/...      despacho de producto a agentes y liquidación de lo vendido
-  proveedores.py          /proveedores, /estadistica/proveedores    alta, productos por proveedor, historial
-  inventario.py           /inventario/...   saldo diario por lote (FIFO) y trazabilidad, solo lectura
-  chatbot.py              /chatbot          asistente de consulta del inventario (sin servicios externos)
-  admin.py                /admin/...        Configuración (protegida con clave): operarios, proveedores y sus productos, agentes, productos por área
-  reportes.py             /reportes/...pdf  PDF con plantilla, logo y espacios de firma
-  documentos.py           (interno)         documentos de entrada/salida con chofer y saldos por lote
-  database.py             (interno)         conexión a PostgreSQL con grupo de conexiones
+Modules (one file per tab or topic):
+  laboratorio.py          /lab/...          analyses with automatic ranges, sensory and melt (mozzarella)
+  produccion.py           /prod/...         types and areas, coding catalog and automatic lot
+  registros_produccion.py /prod/registros   every production sheet (F-...), with mass balance, loss and warnings
+  materia_prima.py        /mp/...           raw material receiving and dispatch, stock (never dispatching more than the balance)
+  agentes.py              /agentes/...      product dispatch to agents and settlement of what was sold
+  proveedores.py          /proveedores, /estadistica/proveedores    sign-up, products per supplier, history
+  inventario.py           /inventario/...   daily balance per lot (FIFO) and traceability, read-only
+  chatbot.py              /chatbot          inventory query assistant (no external services)
+  admin.py                /admin/...        Settings (password-protected): operators, suppliers and their products, agents, products by area
+  reportes.py             /reportes/...pdf  PDF with template, logo and signature boxes
+  documentos.py           (internal)        inbound/outbound documents with driver and balances per lot
+  database.py             (internal)        PostgreSQL connection with a connection pool
 
-Aquí solo van las listas pequeñas que comparten varias pestañas.
+Only the small lists shared by several tabs live here.
 """
 import os, time, logging
 from collections import defaultdict, deque
@@ -39,12 +39,12 @@ from inventario import router as inv_router
 from chatbot import router as chat_router
 from claves import verificar_operario, guardar_clave
 
-app = FastAPI(title="Trazabilidad Láctea", version="1.0.0")
+app = FastAPI(title="Dairy Traceability", version="1.0.0")
 
 for router in (lab_router, prov_router, prod_router, regprod_router, mp_router, agentes_router, rep_router, admin_router, inv_router, chat_router):
     app.include_router(router)
 
-# En desarrollo se permite cualquier origen. En producción: TRAZA_CORS="https://planta.ejemplo.com"
+# In development any origin is allowed. In production: TRAZA_CORS="https://plant.example.com"
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in os.getenv("TRAZA_CORS", "*").split(",")],
@@ -53,12 +53,12 @@ app.add_middleware(
 )
 
 
-# ---- Protección de la API ----
-MAX_CUERPO = int(os.getenv("TRAZA_MAX_CUERPO", str(1_000_000)))       # 1 MB: ningún formulario pesa más
-MAX_POR_MINUTO = int(os.getenv("TRAZA_MAX_POR_MINUTO", "1200"))        # por dispositivo (dirección IP)
+# ---- API protection ----
+MAX_CUERPO = int(os.getenv("TRAZA_MAX_CUERPO", str(1_000_000)))       # 1 MB: no form weighs more
+MAX_POR_MINUTO = int(os.getenv("TRAZA_MAX_POR_MINUTO", "1200"))        # per device (IP address)
 _visitas: dict = defaultdict(deque)
 if os.getenv("TRAZA_ADMIN_CLAVE", "admin-demo") == "admin-demo":
-    logging.getLogger("trazabilidad").warning("ATENCIÓN: se usa la clave de administrador de desarrollo; defina TRAZA_ADMIN_CLAVE antes de usar la app en planta.")
+    logging.getLogger("trazabilidad").warning("WARNING: the development admin password is in use; set TRAZA_ADMIN_CLAVE before using the app in the plant.")
 
 
 @app.middleware("http")
@@ -68,12 +68,12 @@ async def proteger(request: Request, call_next):
     while q and ahora - q[0] > 60:
         q.popleft()
     if len(q) >= MAX_POR_MINUTO:
-        return JSONResponse(status_code=429, content={"detail": "Demasiadas solicitudes desde este dispositivo. Espere un momento."})
+        return JSONResponse(status_code=429, content={"detail": "Too many requests from this device. Wait a moment."})
     q.append(ahora)
     if int(request.headers.get("content-length") or 0) > MAX_CUERPO:
-        return JSONResponse(status_code=413, content={"detail": "El envío es demasiado grande."})
+        return JSONResponse(status_code=413, content={"detail": "The request is too large."})
     if "\x00" in request.url.query or "%00" in request.url.query:
-        return JSONResponse(status_code=400, content={"detail": "Parámetro no válido."})
+        return JSONResponse(status_code=400, content={"detail": "Invalid parameter."})
     resp = await call_next(request)
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["X-Frame-Options"] = "DENY"
@@ -83,14 +83,14 @@ async def proteger(request: Request, call_next):
 
 @app.get("/")
 def root():
-    return {"status": "ok", "servicio": "Trazabilidad Láctea"}
+    return {"status": "ok", "servicio": "Dairy Traceability"}
 
 
 @app.get("/operarios")
 def listar_operarios(area: str = "", tipo: str = ""):
-    """Operarios activos. ?area=Laboratorio|Recepción|Fraccionado... o ?tipo=<hoja de producción>
-    filtran por las áreas que se asignan en el panel de Configuración."""
-    if tipo:  # una hoja (Panadero, Pasteurización...) pertenece al área de la que cuelga
+    """Active operators. ?area=Laboratory|Receiving|Portioning... or ?tipo=<production sheet>
+    filter by the areas assigned in the Settings panel."""
+    if tipo:  # a sheet (Bakery cheese, Pasteurization...) belongs to the area it hangs from
         f = query("SELECT COALESCE(area, etiqueta) AS a FROM tipos_produccion WHERE etiqueta = %s;", (tipo,), fetch="one")
         area = f["a"] if f else tipo
     if area:
@@ -108,10 +108,10 @@ class CambioClave(Modelo):
 
 @app.post("/operarios/{operario_id}/clave")
 def cambiar_mi_clave(operario_id: int, c: CambioClave):
-    """El operario cambia su propia clave: necesita la actual (así nadie se la cambia a otro)."""
+    """Operators change their own PIN: the current one is required (so nobody changes someone else's)."""
     verificar_operario(operario_id, c.actual)
     if c.actual.strip() == c.nueva.strip():
-        raise HTTPException(status_code=400, detail="La clave nueva tiene que ser distinta de la actual")
+        raise HTTPException(status_code=400, detail="The new PIN must be different from the current one")
     guardar_clave(operario_id, c.nueva)
     return {"ok": True}
 
@@ -123,7 +123,7 @@ def listar_proveedores():
 
 @app.get("/materia-prima")
 def listar_materia_prima():
-    """Lotes de materia prima recibidos (sugerencias para los formularios de producción)."""
+    """Raw material lots received (suggestions for the production forms)."""
     return query(
         """SELECT r.lote_mp, r.producto, r.cantidad, r.unidad, p.nombre AS proveedor
            FROM recepcion_materia_prima r JOIN proveedores p ON p.id = r.proveedor_id

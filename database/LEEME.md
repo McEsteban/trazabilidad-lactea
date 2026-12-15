@@ -1,40 +1,40 @@
-# Base de datos · orden de los scripts
+# Database · script order
 
-Lo normal es **no correrlos a mano**: `instalar.ps1` / `instalar.sh` los ejecutan en el orden correcto
-(ver el README principal). Esta tabla es de consulta.
+Normally you **don't run them by hand**: `instalar.ps1` / `instalar.sh` run them in the right order
+(see the main README). This table is for reference.
 
-Del 04 en adelante se pueden repetir sin perder datos. El **02 nunca** se corre en una base con datos.
+From 04 onwards they can be repeated without losing data. **02 is never** run on a database with data.
 
-| Script | Qué hace |
+| Script | What it does |
 |---|---|
-| `01_schema_completo.sql` | Tablas, tipos y triggers base (procesos, lotes, mediciones, alertas, proveedores, operarios) |
-| `02_datos_semilla.sql` | Catálogos iniciales y 3 operarios de ejemplo. **Se detiene si la base ya tiene datos** (usa TRUNCATE) |
-| `03_crear_usuario_app.sql` | Usuario `traza_app` y sus permisos |
-| `04_laboratorio.sql` | Productos de laboratorio con rangos **ilustrativos** (pH, humedad, sal…) y descripciones sensoriales |
-| `05_produccion.sql` | Catálogo de productos de ejemplo con empaque y vida útil, lote automático, áreas, tipos y formularios |
-| `06_recepcion_despacho.sql` | Recepción y despacho de materia prima, agentes y documentos de entrada/salida |
-| `07_limpieza.sql` | Retira estructuras viejas, solo si están vacías |
-| `08_configuracion.sql` | Operarios de ejemplo por área (Laboratorio, Recepción y las áreas de Producción) |
-| `09_powerbi.sql` | Vistas de solo lectura y usuario `traza_bi` para Power BI |
-| `10_rendimiento.sql` | Índices para que la app siga rápida con meses de registros |
-| `11_lote_manual.sql` | Lote digitado a mano para productos sin código en el catálogo (Análogo Clásico) |
-| `14_proveedores_de_ejemplo.sql` | Proveedores ficticios (Proveedor Norte, Sur, Este…) y qué producto trae cada uno |
-| `15_quitar_analogos.sql` | Oculta los análogos de Producción (no borra nada) |
-| `16_productos_de_recepcion.sql` | Productos que solo se reciben (mantequilla, yogures, dulce de leche…) |
-| `17_pasteurizacion.sql` | Hoja de Pasteurización (F-PAS) con su lote `PAS` + año + día juliano + consecutivo |
-| `19_carta_control_n_fijo.sql` | Cartas de control con tamaño de subgrupo fijo por producto y prueba |
-| `20_claves_operarios.sql` | Columnas de la **clave (PIN) de cada operario**: solo se guarda la huella scrypt, nunca la clave |
-| `12_seguridad.sql` | **Siempre al final.** Protección de los registros y permisos mínimos |
+| `01_schema_completo.sql` | Base tables, types and triggers (processes, lots, measurements, alerts, suppliers, operators) |
+| `02_datos_semilla.sql` | Initial catalogs and 3 sample operators. **Stops if the database already has data** (uses TRUNCATE) |
+| `03_crear_usuario_app.sql` | The `traza_app` user and its permissions |
+| `04_laboratorio.sql` | Laboratory products with **illustrative** ranges (pH, moisture, salt…) and sensory descriptions |
+| `05_produccion.sql` | Sample product catalog with packaging and shelf life, automatic lot, areas, types and forms |
+| `06_recepcion_despacho.sql` | Raw material receiving and dispatch, agents and inbound/outbound documents |
+| `07_limpieza.sql` | Removes old structures, only if they are empty |
+| `08_configuracion.sql` | Sample operators per area (Laboratory, Receiving and the Production areas) |
+| `09_powerbi.sql` | Read-only views and the `traza_bi` user for Power BI |
+| `10_rendimiento.sql` | Indexes so the app stays fast with months of records |
+| `11_lote_manual.sql` | Hand-typed lot for products with no code in the catalog (Classic Analog) |
+| `14_proveedores_de_ejemplo.sql` | Fictitious suppliers (North, South, East Supplier…) and which product each one brings |
+| `15_quitar_analogos.sql` | Hides the analogs from Production (deletes nothing) |
+| `16_productos_de_recepcion.sql` | Products that are only received (butter, yogurts, dulce de leche…) |
+| `17_pasteurizacion.sql` | Pasteurization sheet (F-PAS) with its lot `PAS` + year + julian day + sequence |
+| `19_carta_control_n_fijo.sql` | Control charts with a fixed subgroup size per product and test |
+| `20_claves_operarios.sql` | Columns for **each operator's PIN**: only the scrypt hash is stored, never the PIN |
+| `12_seguridad.sql` | **Always last.** Record protection and minimum permissions |
 
-`consultas_powerbi.sql` no es de instalación: son consultas para revisar los datos y las vistas de Power BI.
+`consultas_powerbi.sql` is not part of the install: it holds queries to review the data and the Power BI views.
 
-## 12_seguridad.sql — protección contra pérdida de datos
-- La app (`traza_app`) solo puede **leer e insertar**. Solo puede modificar operarios (activar/desactivar, cambiar clave), proveedores y agentes.
-- Los registros de calidad y producción llevan un **seguro en la base**: ni `DELETE`, `UPDATE` ni `TRUNCATE` los tocan, ni siquiera con `postgres`. Para corregir un dato a propósito, en la misma sesión:
-  `SET traza.permitir_correccion = 'on';` → corrección → `RESET traza.permitir_correccion;`
-- Power BI (`traza_bi`) solo lee las vistas. Cada consulta tiene un máximo de 30 s.
+## 12_seguridad.sql — protection against data loss
+- The app (`traza_app`) can only **read and insert**. It can only modify operators (activate/deactivate, change PIN), suppliers and agents.
+- Quality and production records have a **lock in the database**: `DELETE`, `UPDATE` and `TRUNCATE` cannot touch them, not even as `postgres`. To correct a value on purpose, in the same session:
+  `SET traza.permitir_correccion = 'on';` → correction → `RESET traza.permitir_correccion;`
+- Power BI (`traza_bi`) only reads the views. Each query has a 30 s limit.
 
-## Respaldos
-- **Windows:** `respaldo.ps1` (ajuste ruta de PostgreSQL, carpeta de destino y clave). Prográmelo en el *Programador de tareas*: «Iniciar un programa» → `powershell.exe -ExecutionPolicy Bypass -File <carpeta>\respaldo.ps1`, diario. Guarda las últimas 30 copias.
-- **Linux/macOS:** `respaldo.sh` con `cron`.
-- Copie los respaldos a otro equipo o a la nube, y **pruebe una restauración** antes de necesitarla (pgAdmin → clic derecho sobre una base vacía → *Restore*).
+## Backups
+- **Windows:** `respaldo.ps1` (adjust the PostgreSQL path, destination folder and password). Schedule it in *Task Scheduler*: "Start a program" → `powershell.exe -ExecutionPolicy Bypass -File <folder>\respaldo.ps1`, daily. It keeps the last 30 copies.
+- **Linux/macOS:** `respaldo.sh` with `cron`.
+- Copy the backups to another machine or the cloud, and **test a restore** before you need it (pgAdmin → right-click an empty database → *Restore*).

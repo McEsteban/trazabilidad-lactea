@@ -1,12 +1,12 @@
 import { Plus, Trash2 } from "lucide-react";
 import { aNumero, soloNumero, soloDigitos } from "./ui.jsx";
 
-// Piezas compartidas por las hojas digitales (imitan la distribución de las hojas en papel de la planta).
+// Pieces shared by the digital sheets (they mimic the layout of the plant's paper sheets).
 
 export const hoyISO = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Costa_Rica" }).format(new Date());
-export const fechaCorta = (iso) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("es-CR") : "—");
+export const fechaCorta = (iso) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-US") : "—");
 export const num = (t) => aNumero(t) || 0;
-export const kg = (v) => (v === null || v === undefined ? "—" : `${(Math.round(v * 100) / 100).toLocaleString("es-CR")} kg`);
+export const kg = (v) => (v === null || v === undefined ? "—" : `${(Math.round(v * 100) / 100).toLocaleString("en-US")} kg`);
 export const pesoTexto = (kgU) => (kgU ? (kgU < 1 ? `${Math.round(kgU * 1000)} g` : `${kgU} kg`) : "—");
 
 
@@ -22,15 +22,15 @@ export const Cel = ({ etiqueta, children, className = "" }) => (
 export const Entrada = ({ className = "", ...p }) => (
   <input {...p} className={`w-full text-lg px-2 py-2.5 border border-stone-300 rounded-md bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-teal-300 focus:border-teal-600 ${className}`} />
 );
-// Teclado numérico grande para lotes y números de equipo: solo salen dígitos, nunca el teclado de letras.
+// Large numeric keypad for lots and equipment numbers: only digits, never the letter keyboard.
 export const EntradaDigitos = ({ value, onChange, maxLength, className = "", ...p }) => (
   <Entrada {...p} type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" maxLength={maxLength} value={value}
     onChange={(e) => onChange(soloDigitos(e.target.value))} className={className} />
 );
-// Para elegir un nombre de la lista de operarios sin escribir
+// To pick a name from the operator list without typing
 export const SelectorNombre = ({ value, onChange, operarios }) => (
   <select value={value} onChange={(e) => onChange(e.target.value)} className="w-full text-lg px-2 py-2.5 border border-stone-300 rounded-md bg-white">
-    <option value="">Elija…</option>
+    <option value="">Choose…</option>
     {operarios.map((o) => <option key={o.id} value={o.nombre}>{o.nombre}</option>)}
   </select>
 );
@@ -41,7 +41,7 @@ export const Total = ({ etiqueta, valor }) => (
   </div>
 );
 
-// Tabla como la de la hoja: encabezado gris y una fila por renglón (se pueden agregar renglones)
+// Table like the one on the sheet: grey header and one line per row (rows can be added)
 export function Tabla({ columnas, filas, onChange, nueva, fija = false, listaLotes, calculados = {} }) {
   const grid = { gridTemplateColumns: columnas.map((c) => `${c.fr || 1}fr`).join(" ") + (fija ? "" : " 28px") };
   const set = (i, k, v) => onChange(filas.map((f, j) => (j === i ? { ...f, [k]: v } : f)));
@@ -65,14 +65,14 @@ export function Tabla({ columnas, filas, onChange, nueva, fija = false, listaLot
           )}
           {!fija && (
             <button type="button" onClick={() => filas.length > 1 && onChange(filas.filter((_, j) => j !== i))}
-              className={`p-1 ${filas.length > 1 ? "text-red-600" : "text-stone-300"}`} aria-label="Quitar renglón"><Trash2 size={16} /></button>
+              className={`p-1 ${filas.length > 1 ? "text-red-600" : "text-stone-300"}`} aria-label="Remove row"><Trash2 size={16} /></button>
           )}
         </div>
       ))}
       {!fija && (
         <button type="button" onClick={() => onChange([...filas, nueva()])}
           className="flex items-center gap-1 w-full justify-center border-t border-stone-200 bg-stone-50 text-teal-800 font-bold text-sm py-2">
-          <Plus size={16} /> Agregar renglón
+          <Plus size={16} /> Add row
         </button>
       )}
     </div>

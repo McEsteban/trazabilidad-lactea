@@ -1,7 +1,7 @@
 """
-Trazabilidad Láctea · AGENTES: despacho de producto terminado y recepción de lo que regresa.
-  Despacho: el agente se lleva producto (no se puede llevar más de lo que hay del lote).
-  Recepción: el agente regresa con lo que no vendió; vendido = despachado - devuelto.
+Dairy Traceability · AGENTS: dispatch of finished product and receipt of what comes back.
+  Dispatch: the agent takes product (cannot take more than what is left of the lot).
+  Receipt: the agent returns with what was not sold; sold = dispatched - returned.
 """
 import logging
 from fastapi import APIRouter, HTTPException
@@ -27,7 +27,7 @@ class LineaDespacho(Modelo):
 class NuevoDespachoAgente(Modelo):
     agente_id: int
     operario_id: int
-    clave: str = ""                               # PIN del operario: se verifica y nunca se guarda
+    clave: str = ""                               # operator PIN: it is checked and never stored
     chofer: str
     hora_llegada: Optional[str] = None
     hora_salida: Optional[str] = None
@@ -44,7 +44,7 @@ class LineaRecepcion(Modelo):
 class NuevaRecepcionAgente(Modelo):
     despacho_id: int
     operario_id: int
-    clave: str = ""                               # PIN del operario: se verifica y nunca se guarda
+    clave: str = ""                               # operator PIN: it is checked and never stored
     chofer: str
     hora_llegada: Optional[str] = None
     hora_salida: Optional[str] = None
@@ -62,15 +62,15 @@ def listar_agentes():
 def crear_agente(a: NuevoAgente):
     nombre = a.nombre.strip()
     if not nombre:
-        raise HTTPException(status_code=400, detail="Falta el nombre del agente")
+        raise HTTPException(status_code=400, detail="The agent's name is missing")
     if query("SELECT 1 AS ok FROM agentes WHERE lower(nombre) = lower(%s);", (nombre,), fetch="one"):
-        raise HTTPException(status_code=409, detail="Ya existe un agente con ese nombre")
+        raise HTTPException(status_code=409, detail="An agent with that name already exists")
     return query("INSERT INTO agentes (nombre) VALUES (%s) RETURNING id, nombre;", (nombre,), fetch="one")
 
 
 @router.get("/producto-disponible")
 def producto_disponible():
-    """Lotes de producto terminado con saldo (unidades) para despachar a un agente. Una sola consulta para todos los lotes."""
+    """Finished product lots with a balance (units) to dispatch to an agent. A single query for all lots."""
     filas = query(
         """WITH recientes AS (
                SELECT l.codigo_lote, r.unidades_total AS producidas, r.fecha_elaboracion AS fecha_prod, c.producto, c.marca, c.presentacion
@@ -90,7 +90,7 @@ def producto_disponible():
            SELECT r.codigo_lote, r.producidas, r.fecha_prod, r.producto, r.marca, r.presentacion,
                   r.producidas - COALESCE(m.desp, 0) + COALESCE(m.dev, 0) AS saldo
            FROM recientes r LEFT JOIN mov m ON m.lote = r.codigo_lote
-           ORDER BY r.fecha_prod, r.codigo_lote;""")  # FIFO: el más viejo primero
+           ORDER BY r.fecha_prod, r.codigo_lote;""")  # FIFO: oldest first
     salida = []
     for f in filas:
         if f["saldo"] > 0:
@@ -101,31 +101,31 @@ def producto_disponible():
 
 @router.post("/despachos", status_code=201)
 def despachar_a_agente(d: NuevoDespachoAgente):
-    verificar_operario(d.operario_id, d.clave, "Recepción")
+    verificar_operario(d.operario_id, d.clave, "Receiving")
     if not d.chofer.strip():
-        raise HTTPException(status_code=400, detail="Escriba el nombre del chofer")
-    validar_temperatura(d.temperatura_camion, "La temperatura del camión")
+        raise HTTPException(status_code=400, detail="Enter the driver's name")
+    validar_temperatura(d.temperatura_camion, "The truck temperature")
     lineas = [l for l in d.lineas if l.cantidad > 0]
     if not lineas:
-        raise HTTPException(status_code=400, detail="Elija al menos un lote y la cantidad que se lleva")
+        raise HTTPException(status_code=400, detail="Choose at least one lot and the quantity going out")
     if len({l.lote for l in lineas}) != len(lineas):
-        raise HTTPException(status_code=400, detail="Un lote aparece dos veces; junte las cantidades")
+        raise HTTPException(status_code=400, detail="A lot appears twice; combine the quantities")
     try:
         with get_conn() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute("SELECT pg_advisory_xact_lock(hashtext('agentes-pt'));")
                 cur.execute("SELECT id FROM agentes WHERE id = %s;", (d.agente_id,))
                 if not cur.fetchone():
-                    raise HTTPException(status_code=404, detail="Agente no encontrado")
+                    raise HTTPException(status_code=404, detail="Agent not found")
                 registro = []
                 for l in lineas:
                     s = saldo_pt(cur, l.lote)
                     if s is None:
-                        raise HTTPException(status_code=404, detail=f"El lote {l.lote} no está registrado en producción")
+                        raise HTTPException(status_code=404, detail=f"Lot {l.lote} is not recorded in production")
                     if l.cantidad > s["saldo"] + 1e-9:
-                        raise HTTPException(status_code=409, detail=f"No se puede despachar {l.cantidad:g} unidades del lote {l.lote}: "
-                                            f"solo quedan {s['saldo']:g} (producidas {s['producidas']:g}).")
-                    registro.append({"lote": l.lote, "producto": s["producto"], "cantidad": l.cantidad, "unidad": "unid"})
+                        raise HTTPException(status_code=409, detail=f"Cannot dispatch {l.cantidad:g} units of lot {l.lote}: "
+                                            f"only {s['saldo']:g} left (produced {s['producidas']:g}).")
+                    registro.append({"lote": l.lote, "producto": s["producto"], "cantidad": l.cantidad, "unidad": "units"})
                 mov_id = insertar_movimiento(
                     cur, "despacho_agente", d.operario_id, registro, agente_id=d.agente_id, chofer=d.chofer,
                     hora_llegada=d.hora_llegada, hora_salida=d.hora_salida, temperatura_camion=d.temperatura_camion,
@@ -133,13 +133,13 @@ def despachar_a_agente(d: NuevoDespachoAgente):
     except HTTPException:
         raise
     except Exception as e:
-        logging.getLogger("trazabilidad").exception("agentes.py"); raise HTTPException(status_code=400, detail="No se pudo registrar el despacho. Intente de nuevo; si sigue fallando avise al administrador.") from e
+        logging.getLogger("trazabilidad").exception("agentes.py"); raise HTTPException(status_code=400, detail="The dispatch could not be recorded. Try again; if it keeps failing, tell the administrator.") from e
     return {"movimiento_id": mov_id, "lineas": registro}
 
 
 @router.get("/{agente_id}/despachos-abiertos")
 def despachos_abiertos(agente_id: int):
-    """Despachos del agente que todavía no tienen su recepción (lo que se llevó y no se ha liquidado)."""
+    """Agent dispatches that do not have their receipt yet (what was taken and has not been settled)."""
     despachos = query(
         """SELECT d.id, d.fecha_registro, d.chofer FROM movimientos d
            WHERE d.tipo = 'despacho_agente' AND d.agente_id = %s
@@ -152,10 +152,10 @@ def despachos_abiertos(agente_id: int):
 
 @router.post("/recepciones", status_code=201)
 def recibir_de_agente(r: NuevaRecepcionAgente):
-    verificar_operario(r.operario_id, r.clave, "Recepción")
+    verificar_operario(r.operario_id, r.clave, "Receiving")
     if not r.chofer.strip():
-        raise HTTPException(status_code=400, detail="Escriba el nombre del chofer")
-    validar_temperatura(r.temperatura_camion, "La temperatura del camión")
+        raise HTTPException(status_code=400, detail="Enter the driver's name")
+    validar_temperatura(r.temperatura_camion, "The truck temperature")
     try:
         with get_conn() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -163,19 +163,19 @@ def recibir_de_agente(r: NuevaRecepcionAgente):
                 cur.execute("SELECT id, agente_id FROM movimientos WHERE id = %s AND tipo = 'despacho_agente';", (r.despacho_id,))
                 desp = cur.fetchone()
                 if not desp:
-                    raise HTTPException(status_code=404, detail="Despacho no encontrado")
+                    raise HTTPException(status_code=404, detail="Dispatch not found")
                 cur.execute("SELECT 1 FROM movimientos WHERE tipo = 'recepcion_agente' AND despacho_ref_id = %s;", (r.despacho_id,))
                 if cur.fetchone():
-                    raise HTTPException(status_code=409, detail="Ese despacho ya fue recibido")
+                    raise HTTPException(status_code=409, detail="That dispatch was already received")
                 cur.execute("SELECT lote, producto, cantidad, unidad FROM movimiento_lineas WHERE movimiento_id = %s ORDER BY id;", (r.despacho_id,))
                 despachadas = {l["lote"]: l for l in cur.fetchall()}
                 devueltas = {l.lote: l.devuelta for l in r.lineas}
                 for lote, dev in devueltas.items():
                     if lote not in despachadas:
-                        raise HTTPException(status_code=400, detail=f"El lote {lote} no estaba en ese despacho")
+                        raise HTTPException(status_code=400, detail=f"Lot {lote} was not in that dispatch")
                     if dev < 0 or dev > float(despachadas[lote]["cantidad"]) + 1e-9:
-                        raise HTTPException(status_code=409, detail=f"Del lote {lote} salieron {float(despachadas[lote]['cantidad']):g}; "
-                                            f"no pueden regresar {dev:g}.")
+                        raise HTTPException(status_code=409, detail=f"{float(despachadas[lote]['cantidad']):g} of lot {lote} went out; "
+                                            f"{dev:g} cannot come back.")
                 registro, resumen = [], []
                 for lote, l in despachadas.items():
                     dev = float(devueltas.get(lote, 0))
@@ -189,13 +189,13 @@ def recibir_de_agente(r: NuevaRecepcionAgente):
     except HTTPException:
         raise
     except Exception as e:
-        logging.getLogger("trazabilidad").exception("agentes.py"); raise HTTPException(status_code=400, detail="No se pudo registrar la recepción. Intente de nuevo; si sigue fallando avise al administrador.") from e
+        logging.getLogger("trazabilidad").exception("agentes.py"); raise HTTPException(status_code=400, detail="The receipt could not be recorded. Try again; if it keeps failing, tell the administrator.") from e
     return {"movimiento_id": mov_id, "resumen": resumen, "vendido_total": sum(x["vendido"] for x in resumen)}
 
 
 @router.get("/resumen")
 def resumen_agentes():
-    """Por agente: lo despachado, lo devuelto y lo vendido (solo despachos ya recibidos)."""
+    """Per agent: dispatched, returned and sold (only dispatches already received)."""
     return query(
         """SELECT a.id AS agente_id, a.nombre AS agente,
                   COUNT(DISTINCT d.id) AS despachos,

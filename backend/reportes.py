@@ -1,8 +1,8 @@
 """
-Trazabilidad Láctea · Reportes en PDF.
+Dairy Traceability · PDF reports.
 
-La PLANTILLA está al inicio de este archivo (ENCABEZADO y FIRMAS). Cuando la empresa entregue
-su formato oficial (código de documento, versión, logo), solo se cambian esas constantes.
+The TEMPLATE is at the top of this file (ENCABEZADO and FIRMAS). When the company provides
+its official format (document code, version, logo), only those constants need to change.
 """
 import io
 import os
@@ -23,17 +23,17 @@ router = APIRouter(prefix="/reportes", tags=["Reportes PDF"])
 
 # ---------------- PLANTILLA (editable) ----------------
 ENCABEZADO = {
-    "empresa": "Lácteos Demo S.A. (empresa ficticia)",
-    "codigo": "LAB-000",          # POR DEFINIR con la empresa
-    "version": "V1 provisional",    # POR DEFINIR con la empresa
+    "empresa": "Demo Dairy Inc. (fictitious company)",
+    "codigo": "LAB-000",          # TO BE DEFINED with the company
+    "version": "V1 provisional",    # TO BE DEFINED with the company
 }
-FIRMAS = ["Realizado por (Analista)", "Revisado por (Responsable de Calidad)"]
+FIRMAS = ["Performed by (Analyst)", "Reviewed by (Quality Manager)"]
 COLOR = colors.HexColor("#0f766e")
 # -------------------------------------------------------
 
 try:
     ZONA = ZoneInfo("America/Costa_Rica")
-except Exception:  # Windows sin el paquete tzdata: Costa Rica es UTC-6 todo el año
+except Exception:  # Windows without the tzdata package: Costa Rica is UTC-6 all year round
     ZONA = timezone(timedelta(hours=-6))
 EST = getSampleStyleSheet()
 P = ParagraphStyle("p", parent=EST["Normal"], fontSize=9, leading=11)
@@ -41,17 +41,17 @@ PB = ParagraphStyle("pb", parent=P, fontName="Helvetica-Bold")
 
 
 def _fecha(f):
-    return f.strftime("%d/%m/%Y %H:%M") if f else "—"
+    return f.strftime("%m/%d/%Y %H:%M") if f else "—"
 
 
 def _cabecera(titulo, codigo=None):
     marca = Paragraph(f"<b>{ENCABEZADO['empresa']}</b>", P)
     if os.path.exists(LOGO):
-        marca = Image(LOGO, width=3.6 * cm, height=3.6 * cm * 476 / 1038)
+        marca = Image(LOGO, width=3.6 * cm, height=3.6 * cm * 476 / 1044)
     t = Table(
         [[marca, Paragraph(f"<b>{titulo}</b>", P),
-          Paragraph(f"Código: {codigo or ENCABEZADO['codigo']}<br/>Versión: {ENCABEZADO['version']}<br/>"
-                    f"Impreso: {datetime.now(ZONA).strftime('%d/%m/%Y %H:%M')}", P)]],
+          Paragraph(f"Code: {codigo or ENCABEZADO['codigo']}<br/>Version: {ENCABEZADO['version']}<br/>"
+                    f"Printed: {datetime.now(ZONA).strftime('%m/%d/%Y %H:%M')}", P)]],
         colWidths=[5 * cm, 7 * cm, 5.5 * cm])
     t.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.8, COLOR), ("INNERGRID", (0, 0), (-1, -1), 0.5, COLOR),
                            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f0fdfa"))]))
@@ -92,40 +92,40 @@ def _entrega(data, nombre):
                     headers={"Content-Disposition": f'inline; filename="{nombre}"'})
 
 
-RESULTADO = {"conforme": "CONFORME", "no_conforme": "NO CONFORME", "pendiente": "PENDIENTE"}
+RESULTADO = {"conforme": "CONFORMING", "no_conforme": "NON-CONFORMING", "pendiente": "PENDING"}
 
 
 @router.get("/laboratorio/{analisis_id}.pdf")
 def pdf_analisis(analisis_id: int):
     a = analisis_completo(analisis_id)
-    el = [_cabecera("REGISTRO DE ANÁLISIS DE LABORATORIO"), Spacer(1, 10)]
+    el = [_cabecera("LABORATORY ANALYSIS RECORD"), Spacer(1, 10)]
     datos = [
-        ["Producto", a["producto"], "Lote", a["lote"]],
-        ["Tipo de muestra", "Materia prima" if a["tipo_muestra"] == "materia_prima" else "Producto terminado",
-         "Proveedor", a["proveedor"] or "—"],
-        ["Fecha", _fecha(a["fecha_registro"]), "Analista", a["operario"]],
-        ["Temp. de prueba", f"{a['temperatura_prueba']} °C" if a["temperatura_prueba"] is not None else "—",
+        ["Product", a["producto"], "Lot", a["lote"]],
+        ["Sample type", "Raw material" if a["tipo_muestra"] == "materia_prima" else "Finished product",
+         "Supplier", a["proveedor"] or "—"],
+        ["Date", _fecha(a["fecha_registro"]), "Analyst", a["operario"]],
+        ["Test temp.", f"{a['temperatura_prueba']} °C" if a["temperatura_prueba"] is not None else "—",
          "Resultado", RESULTADO.get(a["resultado"], a["resultado"])],
     ]
     t = _tabla(datos, [3.2 * cm, 5.5 * cm, 3.2 * cm, 5.6 * cm], cabecera=False)
     t.setStyle(TableStyle([("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"), ("FONTNAME", (2, 0), (2, -1), "Helvetica-Bold")]))
-    el += [t, Spacer(1, 10), Paragraph("Pruebas", PB), Spacer(1, 4)]
-    filas = [["Prueba", "Valor / resultado", "Rango esperado", "Estado"]]
+    el += [t, Spacer(1, 10), Paragraph("Tests", PB), Spacer(1, 4)]
+    filas = [["Test", "Value / result", "Expected range", "Status"]]
     for d in a["detalle"]:
         if d["tipo"] == "numerica":
             lo = float(d["valor_min"]) if d["valor_min"] is not None else None
             hi = float(d["valor_max"]) if d["valor_max"] is not None else None
-            rango = f"{lo:g} – {hi:g}" if lo is not None and hi is not None else (f"máx. {hi:g}" if hi is not None else (f"mín. {lo:g}" if lo is not None else "—"))
+            rango = f"{lo:g} – {hi:g}" if lo is not None and hi is not None else (f"max. {hi:g}" if hi is not None else (f"min. {lo:g}" if lo is not None else "—"))
             valor = f"{float(d['valor_numerico']):g} {d['unidad'] or ''}".strip()
         else:
-            rango, valor = "Conforme", "Conforme" if d["conforme"] else "No conforme"
-        estado = "—" if d["dentro_rango"] is None else ("Dentro" if d["dentro_rango"] else "FUERA")
+            rango, valor = "Conforming", "Conforming" if d["conforme"] else "Non-conforming"
+        estado = "—" if d["dentro_rango"] is None else ("Within" if d["dentro_rango"] else "OUT")
         filas.append([d["prueba"], valor, rango, estado])
     el.append(_tabla(filas, [5 * cm, 4.5 * cm, 4.5 * cm, 3.5 * cm]))
     if a["observaciones"]:
-        el += [Spacer(1, 8), Paragraph("Observaciones", PB), Paragraph(a["observaciones"], P)]
+        el += [Spacer(1, 8), Paragraph("Notes", PB), Paragraph(a["observaciones"], P)]
     el += [Spacer(1, 30), _firmas()]
-    return _entrega(_pdf(el), f"analisis_{a['lote']}.pdf")
+    return _entrega(_pdf(el), f"analysis_{a['lote']}.pdf")
 
 
 @router.get("/proveedores.pdf")
@@ -136,22 +136,22 @@ def pdf_proveedores():
            FROM analisis_laboratorio a JOIN proveedores prov ON prov.id = a.proveedor_id
            JOIN productos p ON p.id = a.producto_id
            GROUP BY prov.nombre, p.nombre ORDER BY prov.nombre, p.nombre;""")
-    el = [_cabecera("HISTORIAL DE CALIDAD POR PROVEEDOR"), Spacer(1, 10)]
-    filas = [["Proveedor", "Producto", "Análisis", "Fuera de rango", "% fuera"]]
+    el = [_cabecera("QUALITY HISTORY BY SUPPLIER"), Spacer(1, 10)]
+    filas = [["Supplier", "Product", "Analyses", "Out of range", "% out"]]
     for r in filas_db:
         filas.append([r["proveedor"], r["producto"], r["analisis"], r["fuera"], f"{100 * r['fuera'] / r['analisis']:.1f}%"])
     if len(filas) == 1:
-        filas.append(["Sin análisis registrados", "", "", "", ""])
+        filas.append(["No analyses recorded", "", "", "", ""])
     el += [_tabla(filas, [4.5 * cm, 5 * cm, 2.5 * cm, 3 * cm, 2.5 * cm]), Spacer(1, 30), _firmas()]
-    return _entrega(_pdf(el), "historial_proveedores.pdf")
+    return _entrega(_pdf(el), "supplier_history.pdf")
 
 
-# ---------------- Documentos de entrada y salida (con firmas) ----------------
+# ---------------- Inbound and outbound documents (with signatures) ----------------
 TITULOS_MOV = {
-    "recepcion_proveedor": "RECEPCIÓN DE MATERIA PRIMA (PROVEEDOR)",
-    "despacho_mp": "DESPACHO DE MATERIA PRIMA",
-    "despacho_agente": "DESPACHO DE PRODUCTO A AGENTE",
-    "recepcion_agente": "RECEPCIÓN DE AGENTE (DEVOLUCIÓN Y LIQUIDACIÓN)",
+    "recepcion_proveedor": "RAW MATERIAL RECEIPT (SUPPLIER)",
+    "despacho_mp": "RAW MATERIAL DISPATCH",
+    "despacho_agente": "PRODUCT DISPATCH TO AGENT",
+    "recepcion_agente": "RECEIPT FROM AGENT (RETURN AND SETTLEMENT)",
 }
 
 
@@ -161,7 +161,7 @@ def _hora(t):
 
 def _firmas_mov(nombres):
     ancho = 17.5 * cm / len(nombres)
-    t = Table([[Paragraph(f"<br/><br/><br/>______________________________<br/>{n}<br/>Nombre y cédula:", P) for n in nombres]],
+    t = Table([[Paragraph(f"<br/><br/><br/>______________________________<br/>{n}<br/>Name and ID number:", P) for n in nombres]],
               colWidths=[ancho] * len(nombres), rowHeights=[3.2 * cm])
     t.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, colors.grey), ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.grey),
                            ("VALIGN", (0, 0), (-1, -1), "BOTTOM"), ("ALIGN", (0, 0), (-1, -1), "CENTER")]))
@@ -178,55 +178,55 @@ def pdf_movimiento(movimiento_id: int):
            JOIN operarios o ON o.id = m.operario_id
            WHERE m.id = %s;""", (movimiento_id,), fetch="one")
     if not m:
-        raise HTTPException(status_code=404, detail="Documento no encontrado")
+        raise HTTPException(status_code=404, detail="Document not found")
     lineas = query("SELECT lote, producto, cantidad, unidad FROM movimiento_lineas WHERE movimiento_id = %s ORDER BY id;", (movimiento_id,))
-    contraparte = ("Proveedor", m["proveedor"]) if m["proveedor"] else (("Agente", m["agente"]) if m["agente"] else ("Destino", m["destino"]))
+    contraparte = ("Supplier", m["proveedor"]) if m["proveedor"] else (("Agent", m["agente"]) if m["agente"] else ("Destination", m["destino"]))
     el = [_cabecera(TITULOS_MOV[m["tipo"]], "R-MOV-000"), Spacer(1, 10)]
     datos = [
-        ["Documento N.º", str(m["id"]), "Fecha", _fecha(m["fecha_registro"])],
-        [contraparte[0], contraparte[1] or "—", "Registrado por", m["operario"]],
-        ["Chofer", m["chofer"] or "—", "Temp. del camión", f"{m['temperatura_camion']} °C" if m["temperatura_camion"] is not None else "—"],
-        ["Hora de llegada", _hora(m["hora_llegada"]), "Hora de salida", _hora(m["hora_salida"])],
+        ["Document No.", str(m["id"]), "Date", _fecha(m["fecha_registro"])],
+        [contraparte[0], contraparte[1] or "—", "Recorded by", m["operario"]],
+        ["Driver", m["chofer"] or "—", "Truck temp.", f"{m['temperatura_camion']} °C" if m["temperatura_camion"] is not None else "—"],
+        ["Arrival time", _hora(m["hora_llegada"]), "Departure time", _hora(m["hora_salida"])],
     ]
     if m["destino"] and m["tipo"] == "despacho_mp":
         datos.append(["Destino", m["destino"], "", ""])
     t = _tabla(datos, [3.2 * cm, 5.5 * cm, 3.2 * cm, 5.6 * cm], cabecera=False)
     t.setStyle(TableStyle([("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"), ("FONTNAME", (2, 0), (2, -1), "Helvetica-Bold")]))
-    el += [t, Spacer(1, 12), Paragraph("Producto", PB), Spacer(1, 4)]
+    el += [t, Spacer(1, 12), Paragraph("Product", PB), Spacer(1, 4)]
     if m["tipo"] == "recepcion_agente":
         desp = {l["lote"]: l for l in query("SELECT lote, cantidad FROM movimiento_lineas WHERE movimiento_id = %s;", (m["despacho_ref_id"],))}
-        filas = [["Lote", "Producto", "Despachado", "Devuelto", "Vendido"]]
+        filas = [["Lot", "Product", "Dispatched", "Returned", "Sold"]]
         total_v = 0
         for l in lineas:
             d = float(desp.get(l["lote"], {}).get("cantidad", 0)); dev = float(l["cantidad"]); total_v += d - dev
             filas.append([l["lote"], Paragraph(l["producto"] or "—", P), f"{d:g}", f"{dev:g}", f"{d - dev:g}"])
         filas.append(["", Paragraph("<b>Total vendido</b>", P), "", "", f"{total_v:g}"])
         el.append(_tabla(filas, [3 * cm, 7 * cm, 2.5 * cm, 2.5 * cm, 2.5 * cm]))
-        firmas = ["Encargado de planta", "Chofer", "Agente"]
+        firmas = ["Plant supervisor", "Driver", "Agent"]
     else:
-        filas = [["Lote", "Producto", "Cantidad"]] + [
+        filas = [["Lot", "Product", "Quantity"]] + [
             [l["lote"], Paragraph(l["producto"] or "—", P), f"{float(l['cantidad']):g} {l['unidad']}"] for l in lineas]
         el.append(_tabla(filas, [3.5 * cm, 10 * cm, 4 * cm]))
-        firmas = ["Encargado de planta", "Chofer", "Agente"] if m["tipo"] == "despacho_agente" else ["Encargado de planta", "Chofer"]
+        firmas = ["Plant supervisor", "Driver", "Agent"] if m["tipo"] == "despacho_agente" else ["Plant supervisor", "Driver"]
     if m["tipo"] == "recepcion_proveedor" and lineas:
         rec = query("SELECT id, temperatura FROM recepcion_materia_prima WHERE lote_mp = %s;", (lineas[0]["lote"],), fetch="one")
         if rec:
             cars = query("SELECT caracteristica, conforme FROM recepcion_mp_caracteristicas WHERE recepcion_id = %s ORDER BY id;", (rec["id"],))
             if rec["temperatura"] is not None:
-                el += [Spacer(1, 6), Paragraph(f"Temperatura del producto: <b>{float(rec['temperatura']):g} °C</b>", P)]
+                el += [Spacer(1, 6), Paragraph(f"Product temperature: <b>{float(rec['temperatura']):g} °C</b>", P)]
             if cars:
-                el += [Spacer(1, 8), Paragraph("Características físicas", PB), Spacer(1, 4),
-                       _tabla([["Característica", "Resultado"]] + [[c["caracteristica"], "Conforme" if c["conforme"] else "NO CONFORME"] for c in cars],
+                el += [Spacer(1, 8), Paragraph("Physical characteristics", PB), Spacer(1, 4),
+                       _tabla([["Characteristic", "Result"]] + [[c["caracteristica"], "Conforming" if c["conforme"] else "NON-CONFORMING"] for c in cars],
                               [9 * cm, 8.5 * cm])]
     if m["observaciones"]:
         el += [Spacer(1, 8), Paragraph("Observaciones", PB), Paragraph(m["observaciones"], P)]
     el += [Spacer(1, 28), _firmas_mov(firmas)]
-    return _entrega(_pdf(el), f"documento_{m['id']}.pdf")
+    return _entrega(_pdf(el), f"document_{m['id']}.pdf")
 
 
 @router.get("/movimientos")
 def ultimos_movimientos(limit: int = 15, desde: Optional[date] = None, hasta: Optional[date] = None):
-    """Últimos documentos de entrada y salida, para volver a imprimirlos."""
+    """Latest inbound and outbound documents, to print them again."""
     return query(
         """SELECT m.id, m.tipo, m.fecha_registro, COALESCE(prov.nombre, ag.nombre, m.destino) AS contraparte,
                   (SELECT string_agg(l.lote, ', ') FROM movimiento_lineas l WHERE l.movimiento_id = m.id) AS lotes,
@@ -239,9 +239,9 @@ def ultimos_movimientos(limit: int = 15, desde: Optional[date] = None, hasta: Op
            ORDER BY m.fecha_registro DESC, m.id DESC LIMIT %s;""", (desde, desde, hasta, hasta, min(max(limit, 1), 200)))
 
 
-# ---------------- Registros de producción ----------------
-SECCIONES_PROD = [("materia_prima", "Materia prima"), ("recorte", "Recortes"), ("aditivo", "Aditivos"),
-                  ("producto_terminado", "Producto terminado"), ("material_empaque", "Material de empaque")]
+# ---------------- Production records ----------------
+SECCIONES_PROD = [("materia_prima", "Raw material"), ("recorte", "Trimmings"), ("aditivo", "Additives"),
+                  ("producto_terminado", "Finished product"), ("material_empaque", "Packaging material")]
 
 
 def _num(v, d=2):
@@ -258,16 +258,16 @@ def pdf_produccion(registro_id: int):
            LEFT JOIN operarios o ON o.id = l.operario_id
            WHERE r.id = %s;""", (registro_id,), fetch="one")
     if not r:
-        raise HTTPException(status_code=404, detail="Registro no encontrado")
+        raise HTTPException(status_code=404, detail="Record not found")
     lineas = query("SELECT seccion, tipo, lote, dimensiones, cantidad_kg, unidades, unidades_desechadas FROM registro_prod_lineas WHERE registro_id = %s ORDER BY orden, id;", (registro_id,))
     tipo = (r["tipo_produccion"] or "").strip()
-    el = [_cabecera(f"REGISTRO DE PRODUCCIÓN · {tipo.upper()}", r["formulario"]), Spacer(1, 10)]
+    el = [_cabecera(f"PRODUCTION RECORD · {tipo.upper()}", r["formulario"]), Spacer(1, 10)]
     prod = " · ".join(x for x in [r["producto"], r["marca"], r["presentacion"]] if x) or "—"
     datos = [
-        ["Lote", r["codigo_lote"], "Fecha de elaboración", r["fecha_elaboracion"].strftime("%d/%m/%Y")],
-        ["Producto", Paragraph(prod, P), "Vence", r["fecha_vencimiento"].strftime("%d/%m/%Y") if r["fecha_vencimiento"] else "—"],
-        ["Hora inicio", _hora(r["hora_inicio"]), "Hora final", _hora(r["hora_final"])],
-        ["Registrado por", r["operario"] or "—", "Revisado por", r["revisado_por"] or "—"],
+        ["Lot", r["codigo_lote"], "Production date", r["fecha_elaboracion"].strftime("%m/%d/%Y")],
+        ["Product", Paragraph(prod, P), "Expires", r["fecha_vencimiento"].strftime("%m/%d/%Y") if r["fecha_vencimiento"] else "—"],
+        ["Start time", _hora(r["hora_inicio"]), "End time", _hora(r["hora_final"])],
+        ["Recorded by", r["operario"] or "—", "Reviewed by", r["revisado_por"] or "—"],
     ]
     t = _tabla(datos, [3.2 * cm, 5.8 * cm, 3.7 * cm, 4.8 * cm], cabecera=False)
     t.setStyle(TableStyle([("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"), ("FONTNAME", (2, 0), (2, -1), "Helvetica-Bold")]))
@@ -276,25 +276,25 @@ def pdf_produccion(registro_id: int):
         ls = [l for l in lineas if l["seccion"] == sec]
         if not ls:
             continue
-        filas = [["Detalle", "Lote", "Dimens.", "Cantidad (kg)", "Unid.", "Desech."]]
+        filas = [["Detail", "Lot", "Size", "Quantity (kg)", "Units", "Wasted"]]
         for l in ls:
             filas.append([Paragraph(l["tipo"] or "—", P), l["lote"] or "—", l["dimensiones"] or "—", _num(l["cantidad_kg"]),
                           "—" if l["unidades"] is None else l["unidades"], "—" if l["unidades_desechadas"] is None else l["unidades_desechadas"]])
         el += [Spacer(1, 10), Paragraph(nombre, PB), Spacer(1, 3), _tabla(filas, [4.6 * cm, 3.4 * cm, 2.2 * cm, 3 * cm, 2.1 * cm, 2.2 * cm])]
-    bal = [["Materia prima (kg)", _num(r["mp_total_kg"]), "Producto terminado (kg)", _num(r["pt_total_kg"])],
-           ["Recortes (kg)", _num(r["recortes_total_kg"]), "Unidades", "—" if r["unidades_total"] is None else str(r["unidades_total"])],
-           ["Sobrante (kg)", _num(r["sobrante_kg"]), "Merma (kg / %)", f"{_num(r['merma_kg'])} / {_num(r['merma_pct'], 1)} %"]]
+    bal = [["Raw material (kg)", _num(r["mp_total_kg"]), "Finished product (kg)", _num(r["pt_total_kg"])],
+           ["Trimmings (kg)", _num(r["recortes_total_kg"]), "Units", "—" if r["unidades_total"] is None else str(r["unidades_total"])],
+           ["Leftover (kg)", _num(r["sobrante_kg"]), "Loss (kg / %)", f"{_num(r['merma_kg'])} / {_num(r['merma_pct'], 1)} %"]]
     tb = _tabla(bal, [4 * cm, 4 * cm, 4.8 * cm, 4.7 * cm], cabecera=False)
     tb.setStyle(TableStyle([("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"), ("FONTNAME", (2, 0), (2, -1), "Helvetica-Bold"),
                             ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f0fdfa"))]))
     el += [Spacer(1, 12), Paragraph("Balance", PB), Spacer(1, 3), tb]
     eq = {k: v for k, v in (r["equipo"] or {}).items() if v}
     if eq:
-        el += [Spacer(1, 8), Paragraph("Equipo utilizado: " + " · ".join(f"{k} {v}" for k, v in eq.items()), P)]
+        el += [Spacer(1, 8), Paragraph("Equipment used: " + " · ".join(f"{k} {v}" for k, v in eq.items()), P)]
     rs = {k: v for k, v in (r["responsables"] or {}).items() if v}
     if rs:
-        el += [Spacer(1, 4), Paragraph("Responsables: " + " · ".join(f"{k}: {v}" for k, v in rs.items()), P)]
+        el += [Spacer(1, 4), Paragraph("People: " + " · ".join(f"{k}: {v}" for k, v in rs.items()), P)]
     if r["observaciones"]:
-        el += [Spacer(1, 8), Paragraph("Observaciones", PB), Paragraph(r["observaciones"], P)]
-    el += [Spacer(1, 26), _firmas_mov(["Operario responsable", "Revisado por"])]
-    return _entrega(_pdf(el), f"produccion_{r['codigo_lote']}.pdf")
+        el += [Spacer(1, 8), Paragraph("Notes", PB), Paragraph(r["observaciones"], P)]
+    el += [Spacer(1, 26), _firmas_mov(["Responsible operator", "Reviewed by"])]
+    return _entrega(_pdf(el), f"production_{r['codigo_lote']}.pdf")

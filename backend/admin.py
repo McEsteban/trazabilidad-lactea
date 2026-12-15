@@ -1,11 +1,11 @@
 """
-Trazabilidad Láctea · Panel de Configuración (acceso con clave de administrador)
+Dairy Traceability · Settings panel (access with the admin password)
 
-Todo lo de aquí exige el encabezado X-Admin-Clave. La clave se define con la variable de entorno
-TRAZA_ADMIN_CLAVE (si no existe se usa una de desarrollo: cámbiela antes de usar la app en planta).
+Everything here requires the X-Admin-Clave header. The password is set with the environment variable
+TRAZA_ADMIN_CLAVE (if it is missing a development one is used: change it before using the app in the plant).
 
-Nada se borra: los operarios, proveedores y agentes se DESACTIVAN (dejan de salir en las listas pero
-se conservan en los registros y PDFs anteriores) y se pueden reactivar.
+Nothing is deleted: operators, suppliers and agents are DEACTIVATED (they stop appearing in the lists but
+are kept in earlier records and PDFs) and can be reactivated.
 """
 import hmac
 import os
@@ -18,8 +18,8 @@ from claves import validar_formato, generar_huella, guardar_clave
 
 CLAVE_ADMIN = os.getenv("TRAZA_ADMIN_CLAVE", "admin-demo")
 
-# Laboratorio y Recepción más las seis áreas de Producción (los botones de la pestaña Producción).
-AREAS = ["Laboratorio", "Recepción", "Fraccionado", "Mozzarella", "Empaque", "Ahumado", "Producción", "Deshidratado"]
+# Laboratory and Receiving plus the six Production areas (the buttons on the Production tab).
+AREAS = ["Laboratory", "Receiving", "Portioning", "Mozzarella", "Packaging", "Smoked", "Production", "Dehydrated"]
 
 _fallos: dict = {"n": 0, "hasta": 0.0}
 
@@ -27,17 +27,17 @@ _fallos: dict = {"n": 0, "hasta": 0.0}
 def exigir_admin(x_admin_clave: Optional[str] = Header(default=None)):
     ahora = time.time()
     if ahora < _fallos["hasta"]:
-        raise HTTPException(status_code=429, detail="Demasiados intentos. Espere un minuto e intente de nuevo.")
+        raise HTTPException(status_code=429, detail="Too many attempts. Wait a minute and try again.")
     ok = x_admin_clave is not None and hmac.compare_digest(x_admin_clave.encode(), CLAVE_ADMIN.encode())
     if not ok:
         _fallos["n"] += 1
         if _fallos["n"] >= 5:
             _fallos["n"], _fallos["hasta"] = 0, ahora + 60
-        raise HTTPException(status_code=401, detail="Clave de administrador incorrecta")
+        raise HTTPException(status_code=401, detail="Incorrect admin password")
     _fallos["n"] = 0
 
 
-router = APIRouter(prefix="/admin", tags=["Configuración"], dependencies=[Depends(exigir_admin)])
+router = APIRouter(prefix="/admin", tags=["Settings"], dependencies=[Depends(exigir_admin)])
 
 
 @router.post("/verificar")
@@ -54,7 +54,7 @@ def areas():
 class OperarioIn(Modelo):
     nombre: str
     areas: list[str]
-    clave: Optional[str] = None      # opcional al crear: la clave (PIN) inicial del operario
+    clave: Optional[str] = None      # optional when creating: the operator's initial PIN
 
 
 class ClaveIn(Modelo):
@@ -68,7 +68,7 @@ class ActivoIn(Modelo):
 def _areas_validas(areas: list[str]) -> list[str]:
     malas = [a for a in areas if a not in AREAS]
     if malas:
-        raise HTTPException(status_code=400, detail=f"Área desconocida: {', '.join(malas)}")
+        raise HTTPException(status_code=400, detail=f"Unknown area: {', '.join(malas)}")
     return sorted(set(areas), key=AREAS.index)
 
 
@@ -92,18 +92,18 @@ def listar_operarios():
 def crear_operario(o: OperarioIn):
     nombre = " ".join(o.nombre.split())
     if not nombre:
-        raise HTTPException(status_code=400, detail="Falta el nombre")
+        raise HTTPException(status_code=400, detail="The name is missing")
     areas = _areas_validas(o.areas)
     if not areas:
-        raise HTTPException(status_code=400, detail="Elija al menos un área")
+        raise HTTPException(status_code=400, detail="Choose at least one area")
     huella = generar_huella(validar_formato(o.clave)) if o.clave else None
     ya = query("SELECT id, activo FROM operarios WHERE lower(nombre) = lower(%s);", (nombre,), fetch="one")
     if ya:
-        raise HTTPException(status_code=409, detail="Ya existe un operario con ese nombre"
-                            + ("" if ya["activo"] else " (está desactivado: reactívelo en la lista)"))
+        raise HTTPException(status_code=409, detail="An operator with that name already exists"
+                            + ("" if ya["activo"] else " (it is deactivated: reactivate it in the list)"))
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute("INSERT INTO operarios (nombre, puesto, clave_hash, clave_cambiada_en) VALUES (%s, 'Operario de planta', %s, CASE WHEN %s IS NULL THEN NULL ELSE now() END) RETURNING id;",
+            cur.execute("INSERT INTO operarios (nombre, puesto, clave_hash, clave_cambiada_en) VALUES (%s, 'Plant operator', %s, CASE WHEN %s IS NULL THEN NULL ELSE now() END) RETURNING id;",
                         (nombre, huella, huella))
             oid = cur.fetchone()[0]
             for a in areas:
@@ -115,12 +115,12 @@ def crear_operario(o: OperarioIn):
 def editar_operario(operario_id: int, o: OperarioIn):
     nombre = " ".join(o.nombre.split())
     if not nombre:
-        raise HTTPException(status_code=400, detail="Falta el nombre")
+        raise HTTPException(status_code=400, detail="The name is missing")
     areas = _areas_validas(o.areas)
     if not query("SELECT 1 AS ok FROM operarios WHERE id = %s;", (operario_id,), fetch="one"):
-        raise HTTPException(status_code=404, detail="Operario no encontrado")
+        raise HTTPException(status_code=404, detail="Operator not found")
     if query("SELECT 1 AS ok FROM operarios WHERE lower(nombre) = lower(%s) AND id <> %s;", (nombre, operario_id), fetch="one"):
-        raise HTTPException(status_code=409, detail="Ya existe otro operario con ese nombre")
+        raise HTTPException(status_code=409, detail="Another operator with that name already exists")
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute("UPDATE operarios SET nombre = %s WHERE id = %s;", (nombre, operario_id))
@@ -132,9 +132,9 @@ def editar_operario(operario_id: int, o: OperarioIn):
 
 @router.put("/operarios/{operario_id}/clave")
 def asignar_clave(operario_id: int, b: ClaveIn):
-    """Asigna o restablece la clave (PIN) del operario. El administrador se la entrega en persona."""
+    """Assigns or resets the operator's PIN. The administrator hands it over in person."""
     if not query("SELECT 1 AS ok FROM operarios WHERE id = %s;", (operario_id,), fetch="one"):
-        raise HTTPException(status_code=404, detail="Operario no encontrado")
+        raise HTTPException(status_code=404, detail="Operator not found")
     guardar_clave(operario_id, b.clave)
     return {"ok": True}
 
@@ -142,12 +142,12 @@ def asignar_clave(operario_id: int, b: ClaveIn):
 @router.post("/operarios/{operario_id}/activo")
 def activar_operario(operario_id: int, b: ActivoIn):
     if not query("SELECT 1 AS ok FROM operarios WHERE id = %s;", (operario_id,), fetch="one"):
-        raise HTTPException(status_code=404, detail="Operario no encontrado")
+        raise HTTPException(status_code=404, detail="Operator not found")
     query("UPDATE operarios SET activo = %s WHERE id = %s;", (b.activo, operario_id), fetch="none")
     return {"ok": True}
 
 
-# ---------------------------------------------------------------- proveedores y agentes
+# ---------------------------------------------------------------- suppliers and agents
 class NombreIn(Modelo):
     nombre: str
 
@@ -155,15 +155,15 @@ class NombreIn(Modelo):
 def _alta(tabla: str, nombre: str, etiqueta: str):
     nombre = " ".join(nombre.split())
     if not nombre:
-        raise HTTPException(status_code=400, detail="Falta el nombre")
+        raise HTTPException(status_code=400, detail="The name is missing")
     if query(f"SELECT 1 AS ok FROM {tabla} WHERE lower(nombre) = lower(%s);", (nombre,), fetch="one"):
-        raise HTTPException(status_code=409, detail=f"Ya existe {etiqueta} con ese nombre (si está desactivado, reactívelo en la lista)")
+        raise HTTPException(status_code=409, detail=f"{etiqueta} with that name already exists (if it is deactivated, reactivate it in the list)")
     return query(f"INSERT INTO {tabla} (nombre) VALUES (%s) RETURNING id;", (nombre,), fetch="one")
 
 
 def _activar(tabla: str, fila_id: int, activo: bool):
     if not query(f"SELECT 1 AS ok FROM {tabla} WHERE id = %s;", (fila_id,), fetch="one"):
-        raise HTTPException(status_code=404, detail="No encontrado")
+        raise HTTPException(status_code=404, detail="Not found")
     query(f"UPDATE {tabla} SET activo = %s WHERE id = %s;", (activo, fila_id), fetch="none")
     return {"ok": True}
 
@@ -178,9 +178,9 @@ def listar_proveedores():
 
 @router.get("/proveedores/{fila_id}/productos")
 def productos_de_proveedor(fila_id: int):
-    """Productos asignados al proveedor y productos activos todavía sin asignar (para poder agregarlos)."""
+    """Products assigned to the supplier and active products not yet assigned (so they can be added)."""
     if not query("SELECT 1 AS ok FROM proveedores WHERE id = %s;", (fila_id,), fetch="one"):
-        raise HTTPException(status_code=404, detail="Proveedor no encontrado")
+        raise HTTPException(status_code=404, detail="Supplier not found")
     asignados = query(
         """SELECT pr.id, pr.nombre FROM proveedor_productos pp JOIN productos pr ON pr.id = pp.producto_id
            WHERE pp.proveedor_id = %s ORDER BY pr.nombre;""", (fila_id,))
@@ -194,9 +194,9 @@ def productos_de_proveedor(fila_id: int):
 @router.post("/proveedores/{fila_id}/productos/{producto_id}")
 def asignar_producto(fila_id: int, producto_id: int):
     if not query("SELECT 1 AS ok FROM proveedores WHERE id = %s;", (fila_id,), fetch="one"):
-        raise HTTPException(status_code=404, detail="Proveedor no encontrado")
+        raise HTTPException(status_code=404, detail="Supplier not found")
     if not query("SELECT 1 AS ok FROM productos WHERE id = %s;", (producto_id,), fetch="one"):
-        raise HTTPException(status_code=404, detail="Producto no encontrado")
+        raise HTTPException(status_code=404, detail="Product not found")
     query("INSERT INTO proveedor_productos (proveedor_id, producto_id) VALUES (%s, %s) ON CONFLICT DO NOTHING;",
           (fila_id, producto_id), fetch="none")
     return {"ok": True}
@@ -211,7 +211,7 @@ def quitar_producto(fila_id: int, producto_id: int):
 
 @router.post("/proveedores", status_code=201)
 def crear_proveedor(b: NombreIn):
-    return _alta("proveedores", b.nombre, "un proveedor")
+    return _alta("proveedores", b.nombre, "A supplier")
 
 
 @router.post("/proveedores/{fila_id}/activo")
@@ -226,7 +226,7 @@ def listar_agentes():
 
 @router.post("/agentes", status_code=201)
 def crear_agente(b: NombreIn):
-    return _alta("agentes", b.nombre, "un agente")
+    return _alta("agentes", b.nombre, "An agent")
 
 
 @router.post("/agentes/{fila_id}/activo")
@@ -234,25 +234,25 @@ def activar_agente(fila_id: int, b: ActivoIn):
     return _activar("agentes", fila_id, b.activo)
 
 
-# ---------------------------------------------------------------- productos por área
+# ---------------------------------------------------------------- products by area
 class ProductosAreaIn(Modelo):
     tipo: str
     productos: list[str]
 
 
 def _regla_presentacion(tipo: str) -> str:
-    """Qué presentaciones del catálogo entran cuando se agrega un producto a una hoja."""
-    if tipo == "Fraccionado":
-        return "c.presentacion ILIKE 'Fraccionado%%'"
-    if tipo in ("Ahumado", "Panadero", "Entrada a deshidratado"):
-        return "c.presentacion NOT ILIKE 'Recortes%%'"
-    return "c.presentacion NOT ILIKE 'Fraccionado%%' AND c.presentacion NOT ILIKE 'Recortes%%'"
+    """Which catalog pack sizes are included when a product is added to a sheet."""
+    if tipo == "Portioning":
+        return "c.presentacion ILIKE 'Portioned%%'"
+    if tipo in ("Smoked", "Bakery cheese", "Dehydration input"):
+        return "c.presentacion NOT ILIKE 'Trimmings%%'"
+    return "c.presentacion NOT ILIKE 'Portioned%%' AND c.presentacion NOT ILIKE 'Trimmings%%'"
 
 
 def _tipos_con_catalogo():
-    # Hojas que eligen producto del catálogo (Salida de deshidratado trabaja con lotes ya abiertos).
+    # Sheets that pick a product from the catalog (Dehydration output works with lots already open).
     return [r["etiqueta"] for r in query(
-        "SELECT etiqueta FROM tipos_produccion WHERE activo AND formulario IS NOT NULL AND etiqueta <> 'Salida de deshidratado' ORDER BY orden;")]
+        "SELECT etiqueta FROM tipos_produccion WHERE activo AND formulario IS NOT NULL AND etiqueta <> 'Dehydration output' ORDER BY orden;")]
 
 
 @router.get("/productos-area")
@@ -261,7 +261,7 @@ def productos_area(tipo: Optional[str] = None):
     if not tipo:
         return {"tipos": tipos}
     if tipo not in tipos:
-        raise HTTPException(status_code=404, detail="Hoja no encontrada")
+        raise HTTPException(status_code=404, detail="Sheet not found")
     filas = query(
         """SELECT c.producto,
                   COUNT(t.catalogo_id) AS incluidas, COUNT(*) AS total
@@ -275,20 +275,20 @@ def productos_area(tipo: Optional[str] = None):
 @router.put("/productos-area")
 def guardar_productos_area(b: ProductosAreaIn):
     if b.tipo not in _tipos_con_catalogo():
-        raise HTTPException(status_code=404, detail="Hoja no encontrada")
+        raise HTTPException(status_code=404, detail="Sheet not found")
     elegidos = set(b.productos)
     existentes = {r["producto"] for r in query("SELECT DISTINCT producto FROM catalogo_codificacion WHERE activo;")}
     if not elegidos <= existentes:
-        raise HTTPException(status_code=400, detail="Hay productos que no existen en el catálogo")
+        raise HTTPException(status_code=400, detail="Some products do not exist in the catalog")
     regla = _regla_presentacion(b.tipo)
     with get_conn() as conn:
         with conn.cursor() as cur:
-            # Quita los que ya no están elegidos
+            # Remove the ones that are no longer chosen
             cur.execute(
                 """DELETE FROM tipo_produccion_catalogo t USING catalogo_codificacion c
                    WHERE c.id = t.catalogo_id AND t.tipo_etiqueta = %s AND NOT (c.producto = ANY(%s));""",
                 (b.tipo, list(elegidos)))
-            # Agrega los nuevos (los que ya estaban conservan sus presentaciones tal como están)
+            # Add the new ones (the ones already there keep their pack sizes as they are)
             cur.execute(
                 f"""INSERT INTO tipo_produccion_catalogo (tipo_etiqueta, catalogo_id)
                     SELECT %s, c.id FROM catalogo_codificacion c

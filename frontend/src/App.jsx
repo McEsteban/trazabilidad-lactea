@@ -7,10 +7,10 @@ import Configuracion from "./Configuracion.jsx";
 import { Settings } from "lucide-react";
 
 const TABS = [
-  { id: "laboratorio", label: "Laboratorio" },
-  { id: "produccion", label: "Producción" },
-  { id: "materia", label: "Recepción" },
-  { id: "inventario", label: "Inventario" },
+  { id: "laboratorio", label: "Laboratory" },
+  { id: "produccion", label: "Production" },
+  { id: "materia", label: "Receiving" },
+  { id: "inventario", label: "Inventory" },
 ];
 
 export default function App() {
@@ -20,7 +20,7 @@ export default function App() {
     <div className="min-h-screen bg-stone-50">
       <div className="sticky top-0 z-10 bg-stone-50 border-b border-stone-200">
         <div className="max-w-md mx-auto px-3 pt-2.5 flex justify-center">
-          <img src="/logo.png" alt="Trazabilidad Láctea" className="h-11 w-auto select-none" draggable="false" />
+          <img src="/logo.png" alt="Dairy Traceability" className="h-11 w-auto select-none" draggable="false" />
         </div>
         <div className="max-w-md mx-auto px-3 py-3 flex gap-1.5">
           {TABS.map((t) => (
@@ -30,8 +30,8 @@ export default function App() {
               {t.label}
             </button>
           ))}
-          {/* Configuración: acceso restringido con clave de administrador */}
-          <button type="button" onClick={() => setTab("config")} aria-label="Configuración"
+          {/* Settings: restricted access with the admin password */}
+          <button type="button" onClick={() => setTab("config")} aria-label="Settings"
             className={`w-10 flex-shrink-0 flex items-center justify-center rounded-xl border-2 ${
               tab === "config" ? "bg-teal-700 text-white border-teal-700" : "bg-white text-stone-500 border-stone-300 active:bg-stone-100"}`}>
             <Settings size={20} />
@@ -39,7 +39,7 @@ export default function App() {
         </div>
       </div>
 
-      {/* Las pestañas quedan montadas: si alguien cambia a la mitad, no pierde lo que ya llenó. */}
+      {/* Tabs stay mounted: if someone switches halfway, they don't lose what they already filled in. */}
       <div data-tab="laboratorio" className={tab === "laboratorio" ? "" : "hidden"}><Laboratorio /></div>
       <div data-tab="produccion" className={tab === "produccion" ? "" : "hidden"}><Produccion /></div>
       <div data-tab="materia" className={tab === "materia" ? "" : "hidden"}><MateriaPrima /></div>

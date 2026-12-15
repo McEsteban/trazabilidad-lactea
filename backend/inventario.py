@@ -1,8 +1,8 @@
 """
-Trazabilidad Láctea · INVENTARIO Y TRAZABILIDAD de producto terminado (solo lectura).
-  saldo de un lote = producido − despachado + devuelto   (la devolución es la entrada que regresa de un agente)
-El saldo de cada día arranca con el saldo final del día anterior: lo que entró (producción, devoluciones) suma
-y lo que salió (despachos) resta. Los lotes se muestran del más viejo al más nuevo (FIFO: sale primero el más viejo).
+Dairy Traceability · Finished product INVENTORY AND TRACEABILITY (read-only).
+  lot balance = produced − dispatched + returned   (a return is the stock coming back from an agent)
+Each day's balance starts with the previous day's closing balance: what came in (production, returns) adds
+and what went out (dispatches) subtracts. Lots are shown from oldest to newest (FIFO: the oldest goes out first).
 """
 from datetime import date
 from typing import Optional
@@ -13,7 +13,7 @@ from documentos import validar_lote
 
 router = APIRouter(prefix="/inventario", tags=["Inventario"])
 
-# Una fila por lote con lo que entró y salió antes del día, y durante el día.
+# One row per lot with what came in and went out before the day, and during the day.
 SQL_DIARIO = """
 WITH lotes AS (
     SELECT l.codigo_lote AS lote, r.unidades_total AS producidas, r.fecha_elaboracion AS fecha_prod,
@@ -84,7 +84,7 @@ def trazabilidad(lote: str):
            LEFT JOIN catalogo_codificacion c ON c.id = l.catalogo_id
            WHERE l.codigo_lote = %s ORDER BY r.fecha_registro LIMIT 1;""", (lote,), fetch="one")
     if not prod:
-        raise HTTPException(status_code=404, detail="No existe ese lote")
+        raise HTTPException(status_code=404, detail="That lot does not exist")
     movs = query(
         """SELECT m.fecha_registro, m.tipo, ml.cantidad, ml.unidad, a.nombre AS agente, m.chofer
            FROM movimiento_lineas ml JOIN movimientos m ON m.id = ml.movimiento_id

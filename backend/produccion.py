@@ -1,9 +1,9 @@
 """
-Trazabilidad Láctea · Pestaña PRODUCCIÓN
-Producto -> marca -> presentación (catálogo de codificación) y lote generado automáticamente.
+Dairy Traceability · PRODUCTION tab
+Product -> brand -> pack size (coding catalog) and an automatically generated lot.
 
-Formato del lote (deducido de los lotes reales):
-  [cód. producto 2][cód. marca/variante 2][año 2][día juliano 3][consecutivo del día 1]
+Lot format (derived from real lots):
+  [product code 2][brand/variant code 2][year 2][julian day 3][daily sequence 1]
   Ej.: 3042251474 = 30 · 42 · 25 · 147 · 4
 """
 from datetime import date, datetime, timedelta, timezone
@@ -14,10 +14,10 @@ import re
 import psycopg2.extras
 from database import query, get_conn
 
-router = APIRouter(prefix="/prod", tags=["Producción"])
+router = APIRouter(prefix="/prod", tags=["Production"])
 try:
     ZONA = ZoneInfo("America/Costa_Rica")
-except Exception:  # Windows sin el paquete tzdata: Costa Rica es UTC-6 todo el año
+except Exception:  # Windows without the tzdata package: Costa Rica is UTC-6 all year round
     ZONA = timezone(timedelta(hours=-6))
 
 
@@ -36,7 +36,7 @@ def siguiente_consecutivo(cur, prefijo: str) -> int:
 
 
 def kg_por_unidad(presentacion: str):
-    """'Fraccionado 500 g' -> 0.5 ; '2 kg' -> 2.0 ; 'Block (2.8kg)' -> 2.8 ; sin peso -> None."""
+    """'Portioned 500 g' -> 0.5 ; '2 kg' -> 2.0 ; 'Block (2.8kg)' -> 2.8 ; no weight -> None."""
     m = re.search(r"(\d+(?:[.,]\d+)?)\s*(kg|g)\b", presentacion or "", flags=re.IGNORECASE)
     if not m:
         return None
@@ -52,7 +52,7 @@ def tipos():
 
 @router.get("/catalogo")
 def catalogo(tipo: Optional[str] = None):
-    """Catálogo de codificación. Con ?tipo=Fraccionado solo devuelve lo que se puede producir de ese tipo."""
+    """Coding catalog. With ?tipo=Portioning it only returns what can be produced for that type."""
     if tipo:
         filas = query(
             """SELECT c.id, c.cod_producto, c.cod_variante, c.producto, c.marca, c.presentacion, c.vencimiento_dias,
@@ -74,7 +74,7 @@ def catalogo(tipo: Optional[str] = None):
 def lote_sugerido(catalogo_id: int, fecha: Optional[date] = None, tanda: int = 1):
     c = query("SELECT * FROM catalogo_codificacion WHERE id = %s;", (catalogo_id,), fetch="one")
     if not c:
-        raise HTTPException(status_code=404, detail="Producto del catálogo no encontrado")
+        raise HTTPException(status_code=404, detail="Catalog product not found")
     f = fecha or hoy()
     with get_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:

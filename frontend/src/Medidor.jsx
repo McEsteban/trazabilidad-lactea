@@ -1,7 +1,7 @@
 import { Plus, Minus } from "lucide-react";
 import { soloNumero } from "./ui.jsx";
 
-// Control numérico (+ / −) con semáforo contra el rango; lo usa la pestaña Laboratorio.
+// Numeric control (+ / −) with a traffic light against the range; used by the Laboratory tab.
 export function evalRange(variable, value) {
   if (value === "" || value === null || value === undefined || isNaN(value)) return "pending";
   if (variable.valor_min == null && variable.valor_max == null) return "pending";
@@ -18,10 +18,10 @@ function badgeClasses(status) {
   return "bg-stone-100 text-stone-500";
 }
 function badgeText(status) {
-  if (status === "na") return "No aplica";
-  if (status === "good") return "Dentro de rango";
-  if (status === "bad") return "Fuera de rango";
-  return "Toque + para iniciar";
+  if (status === "na") return "N/A";
+  if (status === "good") return "Within range";
+  if (status === "bad") return "Out of range";
+  return "Tap + to start";
 }
 
 export function Stepper({ variable, value, onChange, noAplica, onToggleNoAplica }) {
@@ -33,7 +33,7 @@ export function Stepper({ variable, value, onChange, noAplica, onToggleNoAplica 
     if (current === null || isNaN(current)) {
       current = (dir === 1 ? variable.valor_min : variable.valor_max) ?? 0;
     } else {
-      current = Math.max(0, Math.round((current + dir * step) * 100) / 100);   // humedad, pH y sal nunca son negativos
+      current = Math.max(0, Math.round((current + dir * step) * 100) / 100);   // moisture, pH and salt are never negative
     }
     onChange(variable.id, String(current));
   }
@@ -43,7 +43,7 @@ export function Stepper({ variable, value, onChange, noAplica, onToggleNoAplica 
       <label className="block text-[15px] font-semibold text-stone-800 mb-2">
         {variable.nombre}{" "}
         <span className="font-normal text-stone-500">
-          {variable.valor_min != null && variable.valor_max != null ? `(rango ${variable.valor_min}–${variable.valor_max}${variable.unidad || ""})` : variable.valor_max != null ? `(máx. ${variable.valor_max}${variable.unidad || ""})` : variable.valor_min != null ? `(mín. ${variable.valor_min}${variable.unidad || ""})` : ""}
+          {variable.valor_min != null && variable.valor_max != null ? `(range ${variable.valor_min}–${variable.valor_max}${variable.unidad || ""})` : variable.valor_max != null ? `(max. ${variable.valor_max}${variable.unidad || ""})` : variable.valor_min != null ? `(min. ${variable.valor_min}${variable.unidad || ""})` : ""}
         </span>
       </label>
       <div className={`flex items-center gap-2 ${noAplica ? "opacity-40 pointer-events-none" : ""}`}>
@@ -69,7 +69,7 @@ export function Stepper({ variable, value, onChange, noAplica, onToggleNoAplica 
       </div>
       <button type="button" onClick={() => onToggleNoAplica(variable.id)}
         className={`mt-2 text-sm font-semibold px-4 py-2.5 rounded-lg border ${noAplica ? "bg-stone-700 text-white border-stone-700" : "bg-white text-stone-600 border-stone-300"}`}>
-        {noAplica ? "✓ No aplica (toque para volver a medir)" : "No aplica"}
+        {noAplica ? "✓ N/A (tap to measure again)" : "N/A"}
       </button>
     </div>
   );

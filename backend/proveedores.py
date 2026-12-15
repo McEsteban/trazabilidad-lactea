@@ -1,6 +1,6 @@
 """
-Trazabilidad Láctea · Proveedores: alta, lista de productos que trae cada uno e historial de calidad
-(cuántos análisis y cuántos productos salieron de rango).
+Dairy Traceability · Suppliers: sign-up, list of products each one brings and quality history
+(how many analyses and how many products were out of range).
 """
 import logging
 from fastapi import APIRouter, HTTPException
@@ -24,9 +24,9 @@ class ProductosDeProveedor(Modelo):
 def crear_proveedor(p: NuevoProveedor):
     nombre = p.nombre.strip()
     if not nombre:
-        raise HTTPException(status_code=400, detail="Falta el nombre del proveedor")
+        raise HTTPException(status_code=400, detail="The supplier's name is missing")
     if query("SELECT 1 AS ok FROM proveedores WHERE lower(nombre) = lower(%s);", (nombre,), fetch="one"):
-        raise HTTPException(status_code=409, detail="Ya existe un proveedor con ese nombre")
+        raise HTTPException(status_code=409, detail="A supplier with that name already exists")
     return query(
         "INSERT INTO proveedores (nombre, tipo_materia_prima) VALUES (%s, %s) RETURNING id, nombre, tipo_materia_prima;",
         (nombre, (p.tipo_materia_prima or "").strip() or None), fetch="one")
@@ -43,7 +43,7 @@ def productos_del_proveedor(proveedor_id: int):
 @router.put("/proveedores/{proveedor_id}/productos")
 def definir_productos_del_proveedor(proveedor_id: int, body: ProductosDeProveedor):
     if not query("SELECT 1 AS ok FROM proveedores WHERE id = %s;", (proveedor_id,), fetch="one"):
-        raise HTTPException(status_code=404, detail="Proveedor no encontrado")
+        raise HTTPException(status_code=404, detail="Supplier not found")
     try:
         with get_conn() as conn:
             with conn.cursor() as cur:
@@ -52,13 +52,13 @@ def definir_productos_del_proveedor(proveedor_id: int, body: ProductosDeProveedo
                     cur.execute("INSERT INTO proveedor_productos (proveedor_id, producto_id) VALUES (%s, %s);",
                                 (proveedor_id, pid))
     except Exception as e:
-        logging.getLogger("trazabilidad").exception("proveedores.py"); raise HTTPException(status_code=400, detail="No se pudo guardar la lista. Intente de nuevo; si sigue fallando avise al administrador.") from e
+        logging.getLogger("trazabilidad").exception("proveedores.py"); raise HTTPException(status_code=400, detail="The list could not be saved. Try again; if it keeps failing, tell the administrator.") from e
     return productos_del_proveedor(proveedor_id)
 
 
 @router.get("/estadistica/proveedores")
 def estadistica_proveedores():
-    """Por proveedor y producto: análisis hechos y cuántos salieron fuera de rango."""
+    """Per supplier and product: analyses done and how many were out of range."""
     return query(
         """SELECT prov.id AS proveedor_id, prov.nombre AS proveedor, p.nombre AS producto,
                   COUNT(*) AS analisis,
@@ -76,7 +76,7 @@ def estadistica_proveedores():
 def historial_proveedor(proveedor_id: int):
     prov = query("SELECT id, nombre FROM proveedores WHERE id = %s;", (proveedor_id,), fetch="one")
     if not prov:
-        raise HTTPException(status_code=404, detail="Proveedor no encontrado")
+        raise HTTPException(status_code=404, detail="Supplier not found")
     por_prueba = query(
         """SELECT d.prueba, COUNT(*) AS medidas,
                   SUM(CASE WHEN d.dentro_rango = FALSE THEN 1 ELSE 0 END) AS fuera_de_rango
@@ -97,7 +97,7 @@ def historial_proveedor(proveedor_id: int):
 
 @router.get("/productos/{producto_id}/proveedores")
 def proveedores_del_producto(producto_id: int):
-    """Proveedores que traen ese producto (según la lista cargada en proveedor_productos)."""
+    """Suppliers that bring that product (according to the list loaded in proveedor_productos)."""
     return query(
         """SELECT pv.id, pv.nombre FROM proveedor_productos pp
            JOIN proveedores pv ON pv.id = pp.proveedor_id

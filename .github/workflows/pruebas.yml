@@ -1,4 +1,4 @@
-name: Pruebas
+name: Tests
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
 
 jobs:
   unitarias:
-    name: Claves y números (sin base de datos)
+    name: PINs and numbers (no database)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,7 +17,7 @@ jobs:
       - run: python -m unittest pruebas/test_claves_y_numeros.py -v
 
   integracion:
-    name: Jornada completa y seguridad (PostgreSQL real)
+    name: Full workday and security (real PostgreSQL)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -39,27 +39,27 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: pip install -r backend/requirements.txt
-      - name: Instalar la base de datos
+      - name: Install the database
         run: bash database/instalar.sh nueva
-      - name: Encender el backend
+      - name: Start the backend
         working-directory: backend
         run: |
           nohup uvicorn main:app --host 127.0.0.1 --port 8000 > ../backend.log 2>&1 &
           for i in $(seq 1 45); do curl -sf http://127.0.0.1:8000/operarios >/dev/null && exit 0; sleep 1; done
-          echo "::error title=El backend no arrancó::$(tail -c 3000 ../backend.log | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+          echo "::error title=The backend did not start::$(tail -c 3000 ../backend.log | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
           exit 1
-      - name: Simulación de una jornada (incluye intentos de suplantación)
+      - name: Workday simulation (includes impersonation attempts)
         run: python pruebas/simulacion_jornada.py
-      - name: Ataques de inyección SQL
+      - name: SQL injection attacks
         run: python pruebas/seguridad_inyeccion.py
-      - name: Registro del backend
+      - name: Backend log
         if: failure()
         run: |
           cat backend.log
           echo "::error title=Registro del backend::$(tail -c 3000 backend.log | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
 
   pantallas:
-    name: Compilación de las pantallas
+    name: Build the screens
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

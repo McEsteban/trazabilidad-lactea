@@ -1,6 +1,6 @@
 -- ============================================================
--- Trazabilidad Láctea · Índices para que la app siga rápida cuando haya meses de registros
--- Repetible (IF NOT EXISTS). Correr después del 09.
+-- Dairy Traceability · Indexes so the app stays fast once there are months of records
+-- Repeatable (IF NOT EXISTS). Run after 09.
 -- ============================================================
 CREATE INDEX IF NOT EXISTS idx_lotes_codigo      ON lotes_produccion (codigo_lote text_pattern_ops);
 CREATE INDEX IF NOT EXISTS idx_registros_lote    ON registros_produccion (formulario, lote_id);

@@ -13,9 +13,9 @@ const VACIO = {
 };
 
 const RESULTADO = {
-  conforme: { titulo: "CONFORME", detalle: "Todas las pruebas evaluadas están dentro de lo esperado.", clases: "bg-emerald-50 text-emerald-800 border-emerald-200" },
-  no_conforme: { titulo: "NO CONFORME", detalle: "Hay pruebas fuera de rango o no conformes.", clases: "bg-red-50 text-red-800 border-red-200" },
-  pendiente: { titulo: "PENDIENTE", detalle: "No hubo pruebas evaluables.", clases: "bg-stone-100 text-stone-700 border-stone-300" },
+  conforme: { titulo: "CONFORMING", detalle: "Every evaluated test is within the expected values.", clases: "bg-emerald-50 text-emerald-800 border-emerald-200" },
+  no_conforme: { titulo: "NON-CONFORMING", detalle: "Some tests are out of range or non-conforming.", clases: "bg-red-50 text-red-800 border-red-200" },
+  pendiente: { titulo: "PENDING", detalle: "There were no tests that could be evaluated.", clases: "bg-stone-100 text-stone-700 border-stone-300" },
 };
 
 export default function Laboratorio() {
@@ -24,7 +24,7 @@ export default function Laboratorio() {
   const [productos, setProductos] = useState([]);
   const [operarios, setOperarios] = useState([]);
   const [proveedores, setProveedores] = useState([]);
-  const [delProducto, setDelProducto] = useState([]);   // proveedores que traen el producto elegido
+  const [delProducto, setDelProducto] = useState([]);   // suppliers that bring the chosen product
   const [verTodos, setVerTodos] = useState(false);
   const [pruebas, setPruebas] = useState({ numericas: [], sensoriales: [] });
   const [loading, setLoading] = useState(true);
@@ -33,13 +33,13 @@ export default function Laboratorio() {
   const [resultado, setResultado] = useState(null);
 
   useEffect(() => {
-    Promise.all([pedir("/lab/productos"), pedir("/operarios?area=Laboratorio"), pedir("/proveedores")])
+    Promise.all([pedir("/lab/productos"), pedir("/operarios?area=Laboratory"), pedir("/proveedores")])
       .then(([p, o, v]) => { setProductos(comoLista(p)); setOperarios(comoLista(o)); setProveedores(comoLista(v)); })
       .catch((e) => setError(mensajeError(e)))
       .finally(() => setLoading(false));
   }, []);
 
-  // Al elegir el producto: sus pruebas y rangos, y los proveedores que lo traen
+  // When the product is chosen: its tests and ranges, and the suppliers that bring it
   useEffect(() => {
     setPruebas({ numericas: [], sensoriales: [] });
     setDelProducto([]);
@@ -59,7 +59,7 @@ export default function Laboratorio() {
   const listaProveedores = !verTodos && delProducto.length > 0 ? delProducto : proveedores;
   const proveedorNombre = proveedores.find((p) => String(p.id) === String(data.proveedorId))?.nombre;
   const operarioNombre = operarios.find((o) => String(o.id) === String(data.responsable))?.nombre;
-  const fundidoPendiente = fundido && data.conformes["Fundido"] === undefined;
+  const fundidoPendiente = fundido && data.conformes["Melt"] === undefined;
   const paso0Listo = data.productoId && data.lote.trim() && data.responsable && (data.tipoMuestra === "producto_terminado" || data.proveedorId);
 
   function setMedida(id, v) { setData((d) => ({ ...d, medidas: { ...d.medidas, [id]: v } })); }
@@ -102,62 +102,62 @@ export default function Laboratorio() {
   return (
     <div className="min-h-screen bg-stone-50 flex justify-center px-4 py-8">
       <div className="w-full max-w-md">
-        <Cabecera letra="L" titulo="Laboratorio" subtitulo="Análisis de muestras · Planta demo" />
+        <Cabecera letra="L" titulo="Laboratory" subtitulo="Sample analysis · Demo plant" />
         {error && <Aviso>{error}</Aviso>}
         {step < 3 && <ProgressBar step={step} />}
 
         <div className="bg-white border border-stone-200 rounded-2xl p-5 shadow-sm">
           {step === 0 && (
             <>
-              <p className="text-sm font-bold text-teal-800 mb-1">Paso 1 de 3</p>
-              <h2 className="text-xl font-bold text-stone-900 mb-4">¿Qué muestra va a analizar?</h2>
+              <p className="text-sm font-bold text-teal-800 mb-1">Step 1 of 3</p>
+              <h2 className="text-xl font-bold text-stone-900 mb-4">Which sample are you analyzing?</h2>
 
-              <Etiqueta>Producto</Etiqueta>
+              <Etiqueta>Product</Etiqueta>
               <select value={data.productoId} onChange={(e) => set("productoId", e.target.value)} className={selectClasses}>
-                <option value="">Seleccione el producto…</option>
+                <option value="">Select the product…</option>
                 {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
               </select>
 
-              <Etiqueta>Lote <span className="font-normal text-stone-500">· solo números, tal como viene en la etiqueta</span></Etiqueta>
-              <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" value={data.lote} placeholder="Ej: 3042262871"
+              <Etiqueta>Lot <span className="font-normal text-stone-500">· numbers only, exactly as on the label</span></Etiqueta>
+              <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" value={data.lote} placeholder="E.g. 3042262871"
                 onChange={(e) => set("lote", e.target.value.replace(/\D/g, ""))} className={inputClasses} />
 
-              <Etiqueta>Tipo de muestra</Etiqueta>
+              <Etiqueta>Sample type</Etiqueta>
               <Opciones valor={data.tipoMuestra} onChange={(v) => set("tipoMuestra", v)}
-                opciones={[{ valor: "producto_terminado", etiqueta: "Producto terminado" }, { valor: "materia_prima", etiqueta: "Materia prima" }]} />
+                opciones={[{ valor: "producto_terminado", etiqueta: "Finished product" }, { valor: "materia_prima", etiqueta: "Raw material" }]} />
 
               {data.tipoMuestra === "materia_prima" && (
                 <>
-                  <Etiqueta>Proveedor</Etiqueta>
+                  <Etiqueta>Supplier</Etiqueta>
                   <select value={data.proveedorId} onChange={(e) => set("proveedorId", e.target.value)} className={selectClasses}>
-                    <option value="">Seleccione el proveedor…</option>
+                    <option value="">Select the supplier…</option>
                     {listaProveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
                   </select>
                   {data.productoId && delProducto.length > 0 && (
                     <button type="button" onClick={() => setVerTodos((v) => !v)} className="mt-2 text-sm font-semibold text-teal-800 underline">
-                      {verTodos ? "Ver solo los que traen este producto" : "Mi proveedor no aparece: ver todos"}
+                      {verTodos ? "Show only those that bring this product" : "My supplier is not listed: show all"}
                     </button>
                   )}
                 </>
               )}
 
-              <Etiqueta>Su nombre</Etiqueta>
+              <Etiqueta>Your name</Etiqueta>
               <select value={data.responsable} onChange={(e) => set("responsable", e.target.value)} className={selectClasses}>
-                <option value="">Seleccione su nombre…</option>
+                <option value="">Select your name…</option>
                 {operarios.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
               </select>
 
-              <button onClick={() => setStep(1)} disabled={!paso0Listo} className={`${btnPrimario} mt-6`}>Continuar</button>
+              <button onClick={() => setStep(1)} disabled={!paso0Listo} className={`${btnPrimario} mt-6`}>Continue</button>
             </>
           )}
 
           {step === 1 && (
             <>
-              <p className="text-sm font-bold text-teal-800 mb-1">Paso 2 de 3</p>
-              <h2 className="text-xl font-bold text-stone-900 mb-4">Pruebas de laboratorio</h2>
+              <p className="text-sm font-bold text-teal-800 mb-1">Step 2 of 3</p>
+              <h2 className="text-xl font-bold text-stone-900 mb-4">Laboratory tests</h2>
 
               {numericas.length === 0 ? (
-                <Aviso tipo="aviso">Este producto no tiene parámetros fisicoquímicos definidos todavía.</Aviso>
+                <Aviso tipo="aviso">This product has no physicochemical parameters defined yet.</Aviso>
               ) : (
                 numericas.map((p) => (
                   <Stepper key={p.id} variable={p} value={data.medidas[p.id]} onChange={setMedida}
@@ -165,58 +165,58 @@ export default function Laboratorio() {
                 ))
               )}
 
-              <p className="text-xs font-bold uppercase tracking-wide text-stone-500 mt-6 mb-3">Análisis sensorial</p>
+              <p className="text-xs font-bold uppercase tracking-wide text-stone-500 mt-6 mb-3">Sensory analysis</p>
               {pruebas.sensoriales.map((s) => (
                 <div key={s.prueba} className="mb-4">
                   <div className="text-[15px] font-semibold text-stone-800">
                     {s.prueba}{s.obligatoria && <span className="text-red-600"> *</span>}
                   </div>
-                  {s.descripcion && <div className="text-[13px] text-stone-500 mb-2">Esperado: {s.descripcion}</div>}
+                  {s.descripcion && <div className="text-[13px] text-stone-500 mb-2">Expected: {s.descripcion}</div>}
                   <Opciones valor={data.conformes[s.prueba] === undefined ? null : data.conformes[s.prueba]}
                     onChange={(v) => setConforme(s.prueba, v)}
-                    opciones={[{ valor: true, etiqueta: "Conforme" }, { valor: false, etiqueta: "No conforme", malo: true }]} />
+                    opciones={[{ valor: true, etiqueta: "Conforming" }, { valor: false, etiqueta: "Non-conforming", malo: true }]} />
                 </div>
               ))}
 
               {fundido && (
                 <>
-                  <Etiqueta nota="· opcional">Temperatura de la prueba de fundido (°C)</Etiqueta>
-                  <input type="text" inputMode="decimal" value={data.temperatura} placeholder="Ej: 400"
+                  <Etiqueta nota="· optional">Melt test temperature (°C)</Etiqueta>
+                  <input type="text" inputMode="decimal" value={data.temperatura} placeholder="E.g. 400"
                     onChange={(e) => set("temperatura", soloNumero(e.target.value))} className={inputClasses} />
                 </>
               )}
 
-              <Etiqueta nota="· opcional">Observaciones</Etiqueta>
+              <Etiqueta nota="· optional">Notes</Etiqueta>
               <textarea value={data.observaciones} onChange={(e) => set("observaciones", e.target.value)} rows={2}
-                className={inputClasses} placeholder="Ej: pH alto, sabor bajo de sal" />
+                className={inputClasses} placeholder="E.g. high pH, low salt taste" />
 
-              {fundidoPendiente && <p className="text-sm text-red-600 mt-3">La prueba de fundido es obligatoria para este producto.</p>}
+              {fundidoPendiente && <p className="text-sm text-red-600 mt-3">The melt test is required for this product.</p>}
               <div className="flex gap-3 mt-6">
-                <button onClick={() => setStep(0)} className={`${btnSecundario} w-1/3`}>Atrás</button>
-                <button onClick={() => setStep(2)} disabled={fundidoPendiente} className={`${btnPrimario} flex-1`}>Revisar</button>
+                <button onClick={() => setStep(0)} className={`${btnSecundario} w-1/3`}>Back</button>
+                <button onClick={() => setStep(2)} disabled={fundidoPendiente} className={`${btnPrimario} flex-1`}>Review</button>
               </div>
             </>
           )}
 
           {step === 2 && (
             <>
-              <p className="text-sm font-bold text-teal-800 mb-1">Paso 3 de 3</p>
-              <h2 className="text-xl font-bold text-stone-900 mb-2">Revise antes de enviar</h2>
+              <p className="text-sm font-bold text-teal-800 mb-1">Step 3 of 3</p>
+              <h2 className="text-xl font-bold text-stone-900 mb-2">Review before sending</h2>
               <div className="divide-y divide-stone-200 mb-2">
-                <Row k="Producto" v={productoNombre} />
-                <Row k="Lote" v={data.lote} />
-                <Row k="Muestra" v={data.tipoMuestra === "materia_prima" ? `Materia prima · ${proveedorNombre || ""}` : "Producto terminado"} />
+                <Row k="Product" v={productoNombre} />
+                <Row k="Lot" v={data.lote} />
+                <Row k="Sample" v={data.tipoMuestra === "materia_prima" ? `Raw material · ${proveedorNombre || ""}` : "Finished product"} />
                 {numericas.filter((p) => !data.noAplica[p.id]).map((p) => {
                   const v = data.medidas[p.id];
                   return <Row key={p.id} k={p.nombre} v={v === undefined || v === "" ? "—" : `${v} ${p.unidad}`} bad={evalRange(p, v) === "bad"} />;
                 })}
-                {Object.entries(data.conformes).map(([k, v]) => <Row key={k} k={k} v={v ? "Conforme" : "No conforme"} bad={!v} />)}
+                {Object.entries(data.conformes).map(([k, v]) => <Row key={k} k={k} v={v ? "Conforming" : "Non-conforming"} bad={!v} />)}
               </div>
-              <p className="text-sm text-stone-500">El sistema evaluará cada valor contra el rango del producto al enviar.</p>
+              <p className="text-sm text-stone-500">The system will check each value against the product's range when you send it.</p>
               <ClaveOperario value={data.clave} onChange={(v) => set("clave", v)} nombre={operarioNombre} className="mb-5" />
               <div className="flex gap-3">
-                <button onClick={() => setStep(1)} className={`${btnSecundario} w-1/3`}>Atrás</button>
-                <button onClick={enviar} disabled={enviando || data.clave.length < 4} className={`${btnPrimario} flex-1`}>{enviando ? "Guardando…" : "Firmar y enviar"}</button>
+                <button onClick={() => setStep(1)} className={`${btnSecundario} w-1/3`}>Back</button>
+                <button onClick={enviar} disabled={enviando || data.clave.length < 4} className={`${btnPrimario} flex-1`}>{enviando ? "Saving…" : "Sign and send"}</button>
               </div>
             </>
           )}
@@ -224,30 +224,30 @@ export default function Laboratorio() {
           {step === 3 && resultado && (
             <div className="text-center py-2">
               <div className="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4"><Check size={30} strokeWidth={3} /></div>
-              <h2 className="text-xl font-bold text-stone-900 mb-3">Análisis guardado</h2>
+              <h2 className="text-xl font-bold text-stone-900 mb-3">Analysis saved</h2>
               <div className={`border rounded-xl px-4 py-4 mb-4 ${res.clases}`}>
-                <div className="text-[13px] font-semibold mb-1">Resultado</div>
+                <div className="text-[13px] font-semibold mb-1">Result</div>
                 <div className="text-2xl font-extrabold">{res.titulo}</div>
                 <div className="text-sm mt-1.5">{res.detalle}</div>
               </div>
               <div className="text-left divide-y divide-stone-200 mb-2">
                 {resultado.detalle.map((d) => (
                   <Row key={d.prueba} k={d.prueba}
-                    v={d.tipo === "numerica" ? `${d.valor} ${d.unidad || ""}` : d.conforme ? "Conforme" : "No conforme"}
+                    v={d.tipo === "numerica" ? `${d.valor} ${d.unidad || ""}` : d.conforme ? "Conforming" : "Non-conforming"}
                     bad={d.dentro_rango === false} />
                 ))}
               </div>
               <a href={`${API_BASE}/reportes/laboratorio/${resultado.id}.pdf`} target="_blank" rel="noreferrer"
                 className="flex items-center justify-center gap-2 w-full mt-4 py-4 rounded-xl border-2 border-teal-700 text-teal-800 font-bold text-[17px]">
-                <FileDown size={20} /> Descargar PDF
+                <FileDown size={20} /> Download PDF
               </a>
-              <button onClick={reiniciar} className={`${btnPrimario} mt-3`}>Registrar otro análisis</button>
+              <button onClick={reiniciar} className={`${btnPrimario} mt-3`}>Record another analysis</button>
             </div>
           )}
         </div>
 
-        <Historial titulo="Últimos análisis" url="/lab/analisis?limit=15" recargar={resultado?.id}
-          fila={(r) => ({ titulo: `${r.producto} · lote ${r.lote}`, detalle: `${new Date(r.fecha_registro).toLocaleString("es-CR", { dateStyle: "short", timeStyle: "short" })} · ${r.operario} · ${r.resultado === "conforme" ? "Conforme" : r.resultado === "no_conforme" ? "NO conforme" : "Pendiente"}` })}
+        <Historial titulo="Latest analyses" url="/lab/analisis?limit=15" recargar={resultado?.id}
+          fila={(r) => ({ titulo: `${r.producto} · lot ${r.lote}`, detalle: `${new Date(r.fecha_registro).toLocaleString("en-US", { dateStyle: "short", timeStyle: "short" })} · ${r.operario} · ${r.resultado === "conforme" ? "Conforming" : r.resultado === "no_conforme" ? "NON-conforming" : "Pending"}` })}
           pdf={(r) => `/reportes/laboratorio/${r.id}.pdf`} />
       </div>
     </div>

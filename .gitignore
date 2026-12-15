@@ -1,15 +1,15 @@
-# Dependencias y entornos virtuales
+# Dependencies and virtual environments
 node_modules/
 .venv/
 venv/
 env/
 
-# Compilados
+# Build output
 dist/
 __pycache__/
 *.pyc
 
-# Archivos con contraseñas o credenciales
+# Files with passwords or credentials
 .env
 .env.*
 *.env
@@ -24,18 +24,18 @@ credenciales*
 credentials*
 secrets*
 claves*
-# ...pero sí el código del sistema de PIN (no contiene claves)
+# ...but do keep the PIN system code (it contains no secrets)
 !backend/claves.py
 !pruebas/claves_demo.py
 .claude/settings.local.json
 
-# Respaldos de la base (contienen datos reales de planta)
+# Database backups (they contain real plant data)
 *.backup
 *.dump
 *.sql.gz
 trazabilidad_respaldos/
 
-# Sistema operativo y editores
+# Operating system and editors
 .DS_Store
 Thumbs.db
 desktop.ini

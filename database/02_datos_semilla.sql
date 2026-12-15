@@ -1,16 +1,16 @@
 --
--- Trazabilidad Láctea · Datos semilla (todos ficticios)
--- Versión corregida para correr desde pgAdmin (Query Tool), no desde psql.
--- Cambios respecto al dump original:
---   1. Se quitó la línea \restrict / \unrestrict (son comandos de psql, no SQL válido).
---   2. Se cambió COPY ... FROM stdin por INSERT INTO (COPY FROM stdin solo funciona en psql).
---   3. Se agregó TRUNCATE antes de cada INSERT para evitar choques con las llaves primarias.
---   4. Se agregó una protección: si la base ya tiene registros, el script se detiene sin borrar nada.
+-- Dairy Traceability · Seed data (all fictitious)
+-- Version adjusted to run from pgAdmin (Query Tool), not from psql.
+-- Changes from the original dump:
+--   1. The \restrict / \unrestrict line was removed (they are psql commands, not valid SQL).
+--   2. COPY ... FROM stdin was replaced by INSERT INTO (COPY FROM stdin only works in psql).
+--   3. A TRUNCATE was added before each INSERT to avoid primary key clashes.
+--   4. A safeguard was added: if the database already has records, the script stops without deleting anything.
 --
 
 -- ============================================================
--- PROTECCIÓN: este script usa TRUNCATE ... CASCADE y BORRARÍA los datos ya registrados.
--- Solo sirve para una base NUEVA. Si alguna de estas tablas ya tiene registros, se detiene sin tocar nada.
+-- SAFEGUARD: this script uses TRUNCATE ... CASCADE and WOULD DELETE data already recorded.
+-- It is only meant for a NEW database. If any of these tables already has records, it stops without touching anything.
 -- ============================================================
 DO $$
 DECLARE t text; n bigint;
@@ -20,7 +20,7 @@ BEGIN
     IF to_regclass('public.' || t) IS NOT NULL THEN
       EXECUTE format('SELECT count(*) FROM public.%I', t) INTO n;
       IF n > 0 THEN
-        RAISE EXCEPTION 'No se ejecutó nada: la tabla % ya tiene % registros y este script los borraría.', t, n;
+        RAISE EXCEPTION 'Nothing was run: table % already has % records and this script would delete them.', t, n;
       END IF;
     END IF;
   END LOOP;
@@ -32,9 +32,9 @@ END $$;
 TRUNCATE TABLE public.operarios RESTART IDENTITY CASCADE;
 
 INSERT INTO public.operarios (id, nombre, puesto, activo, creado_en) VALUES
-(1, 'Ana Rojas', 'Analista de laboratorio', true, '2026-09-11 08:53:52.065225'),
-(34, 'Luis Pérez', 'Encargado de recepción', true, '2026-09-14 18:30:49.535632'),
-(35, 'María Solano', 'Analista de laboratorio', true, '2026-09-14 18:30:49.535632');
+(1, 'Ana Rojas', 'Laboratory analyst', true, '2026-09-11 08:53:52.065225'),
+(34, 'Luis Pérez', 'Receiving supervisor', true, '2026-09-14 18:30:49.535632'),
+(35, 'María Solano', 'Laboratory analyst', true, '2026-09-14 18:30:49.535632');
 
 -- ============================================================
 -- Procesos
@@ -42,16 +42,16 @@ INSERT INTO public.operarios (id, nombre, puesto, activo, creado_en) VALUES
 TRUNCATE TABLE public.procesos RESTART IDENTITY CASCADE;
 
 INSERT INTO public.procesos (id, codigo, nombre, descripcion, version_formulario, activo) VALUES
-(1, 'F-EMP', 'Empaque y Transformación de quesos', NULL, 'V1', true),
-(2, 'F-PAN', 'Producción de queso panadero', NULL, 'V1', true),
-(3, 'F-ANA', 'Elaboración de Análogo', NULL, 'V1', true),
-(4, 'F-DES', 'Elaboración queso deshidratado', NULL, 'V1', true),
-(5, 'F-DES-E', 'Entrada de producto a Deshidratado', NULL, 'V1', true),
-(6, 'F-DES-S', 'Salida de producto Deshidratado', NULL, 'V1', true),
-(7, 'F-AHU', 'Elaboración de Ahumado', NULL, 'V1', true),
-(8, 'F-FRA', 'Elaboración de fraccionados', NULL, 'V1', true),
-(9, 'F-REP', 'Producto para reproceso', NULL, 'V1', true),
-(10, 'F-MOV', 'Movimiento de producto', NULL, 'V1', true);
+(1, 'F-EMP', 'Cheese packaging and processing', NULL, 'V1', true),
+(2, 'F-PAN', 'Bakery cheese production', NULL, 'V1', true),
+(3, 'F-ANA', 'Analog production', NULL, 'V1', true),
+(4, 'F-DES', 'Dehydrated cheese production', NULL, 'V1', true),
+(5, 'F-DES-E', 'Product into dehydration', NULL, 'V1', true),
+(6, 'F-DES-S', 'Dehydrated product out', NULL, 'V1', true),
+(7, 'F-AHU', 'Smoked cheese production', NULL, 'V1', true),
+(8, 'F-FRA', 'Portioning', NULL, 'V1', true),
+(9, 'F-REP', 'Product for rework', NULL, 'V1', true),
+(10, 'F-MOV', 'Product movement', NULL, 'V1', true);
 
 -- ============================================================
 -- Proveedores
@@ -59,64 +59,64 @@ INSERT INTO public.procesos (id, codigo, nombre, descripcion, version_formulario
 TRUNCATE TABLE public.proveedores RESTART IDENTITY CASCADE;
 
 INSERT INTO public.proveedores (id, nombre, tipo_materia_prima, activo, creado_en) VALUES
-(1, 'Proveedor de prueba 1', 'Base Proteica', true, '2026-09-11 08:53:52.063756'),
-(34, 'Proveedor de prueba 2', 'Base Proteica', true, '2026-09-14 18:30:13.714944'),
-(35, 'Proveedor de prueba 3', 'Base Proteica', true, '2026-09-14 18:30:13.713944');
+(1, 'Test supplier 1', 'Protein base', true, '2026-09-11 08:53:52.063756'),
+(34, 'Test supplier 2', 'Protein base', true, '2026-09-14 18:30:13.714944'),
+(35, 'Test supplier 3', 'Protein base', true, '2026-09-14 18:30:13.713944');
 
 -- ============================================================
--- Recepción de materia prima
+-- Raw material receiving
 -- ============================================================
 TRUNCATE TABLE public.recepcion_materia_prima RESTART IDENTITY CASCADE;
 
--- (Sin lotes de materia prima de ejemplo: los lotes reales se registran desde la pestaña Recepción.)
+-- (No sample raw material lots: real lots are recorded from the Receiving tab.)
 
 -- ============================================================
--- Variables de control
+-- Control variables
 -- ============================================================
 TRUNCATE TABLE public.variables_control RESTART IDENTITY CASCADE;
 
 INSERT INTO public.variables_control (id, proceso_id, nombre, categoria, tipo_dato, unidad, valor_min, valor_max, objetivo_cep, fuente, confirmado, activo) VALUES
-(1, 1, 'Temperatura de sala de empaque', 'inocuidad', 'numerico', '°C', 2.000, 8.000, 'Temperatura ambiente registrada periódicamente (cadena de frío)', 'Ejemplo', false, true),
-(2, 1, 'Peso de muestra empacada', 'calidad', 'numerico', 'g', 490.000, 515.000, 'Cartas X-barra de pesos por muestreo aleatorio (ejemplo: 500 g)', 'Ejemplo', false, true),
-(3, 1, 'Porcentaje de mermas de empaque', 'productividad', 'numerico', '%', NULL, NULL, 'Control de kg de plástico desperdiciado y % de recortes (scrap) diario', 'Ejemplo', false, true),
-(4, 2, 'Curva térmica de pasteurización', 'inocuidad', 'numerico', '°C', NULL, NULL, 'Registro continuo de tiempo/temperatura del tratamiento térmico', 'Ejemplo', false, true),
-(5, 2, 'pH final de línea', 'calidad', 'numerico', '', NULL, NULL, 'Valor exacto de pH al final de línea, graficar consistencia lote a lote', 'Ejemplo', false, true),
-(6, 2, 'Humedad final (termobalanza)', 'calidad', 'numerico', '%', NULL, NULL, 'Porcentaje de humedad por termobalanza al final de línea', 'Ejemplo', false, true),
-(7, 2, 'Rendimiento másico (kg cuajada / 100L leche)', 'productividad', 'numerico', 'kg/100L', NULL, NULL, 'Relación de kg de cuajada obtenidos por cada 100 litros de leche procesada', 'Ejemplo', false, true),
-(8, 3, 'pH — producto terminado', 'calidad', 'numerico', '', 5.200, 5.900, 'Rango ilustrativo del producto terminado', 'Ejemplo', false, true),
-(9, 3, 'pH — durante la cocción', 'calidad', 'numerico', '', 5.000, 5.600, 'Punto de control intermedio (ejemplo)', 'Ejemplo', false, true),
-(10, 3, 'Humedad', 'calidad', 'numerico', '%', 44.000, 55.000, NULL, 'Ejemplo', false, true),
-(11, 3, 'Fundido (prueba de horno)', 'calidad', 'numerico', 'nivel', 3.000, 5.000, NULL, 'Ejemplo', false, true),
-(12, 3, 'Hilado', 'calidad', 'numerico', 'cm', 8.000, 30.000, NULL, 'Ejemplo', false, true),
-(13, 3, 'Quemado', 'calidad', 'numerico', 'nivel', 1.000, 3.000, NULL, 'Ejemplo', false, true),
-(14, 3, 'Temperatura de cocción en marmita', 'inocuidad', 'numerico', '°C', NULL, NULL, 'Validación de letalidad térmica', 'Ejemplo', false, true),
-(15, 4, 'Actividad de agua (aw)', 'inocuidad', 'numerico', 'aw', NULL, NULL, 'Mantener la aw baja para inhibir mohos y patógenos (cálculo indirecto vía humedad)', 'Ejemplo', false, true),
-(16, 4, 'Humedad inicial y final', 'calidad', 'numerico', '%', NULL, NULL, 'Registrar humedad inicial y final para evaluar homogeneidad, evitar rancidez oxidativa', 'Ejemplo', false, true),
-(17, 4, 'Tiempo de secado por lote', 'productividad', 'numerico', 'horas', NULL, NULL, 'Tiempo exacto de secado y consumo energético asociado', 'Ejemplo', false, true),
-(18, 5, 'Temperatura de plataforma (recepción)', 'inocuidad', 'numerico', '°C', NULL, NULL, 'Temperatura de los bloques al momento de recepción', 'Ejemplo', false, true),
-(19, 5, 'pH de materia prima entrante', 'calidad', 'numerico', '', NULL, NULL, 'pH numérico de la materia prima o reproceso que ingresa', 'Ejemplo', false, true),
-(20, 5, 'Humedad de materia prima entrante', 'calidad', 'numerico', '%', NULL, NULL, 'Humedad numérica de la materia prima o reproceso que ingresa', 'Ejemplo', false, true),
-(21, 5, 'Peso bruto y tara de entrada', 'productividad', 'numerico', 'kg', NULL, NULL, 'Balance de masas de entrada', 'Ejemplo', false, true),
-(22, 6, 'Salmonella spp. (liberación)', 'inocuidad', 'booleano', 'Ausencia/25g', NULL, NULL, NULL, 'RTCA 67.04.50:17', false, true),
-(23, 6, 'Listeria monocytogenes (liberación)', 'inocuidad', 'booleano', 'Ausencia/25g', NULL, NULL, NULL, 'RTCA 67.04.50:17', false, true),
-(24, 6, 'Humedad final (salida)', 'calidad', 'numerico', '%', NULL, NULL, 'Graficar humedad residual para tendencias y estabilidad a largo plazo', 'Ejemplo', false, true),
-(25, 6, 'Peso neto recuperado', 'productividad', 'numerico', 'kg', NULL, NULL, '% de reducción de humedad = Peso neto salida / Peso neto entrada', 'Ejemplo', false, true),
-(26, 7, 'Humedad relativa de cámara', 'inocuidad', 'numerico', '%', NULL, NULL, 'Monitorear para evitar condensados/goteo sobre el producto', 'Ejemplo', false, true),
-(27, 7, 'Nivel de browning (escala colorimétrica)', 'calidad', 'numerico', 'nivel', NULL, NULL, 'Escala numerada para estandarizar el dorado de la corteza', 'Ejemplo', false, true),
-(28, 7, 'Merma de peso por ahumado', 'productividad', 'numerico', '%', NULL, NULL, 'Peso antes/después del ahumado para graficar pérdida térmica', 'Ejemplo', false, true),
-(29, 8, 'Temperatura de sala de corte', 'inocuidad', 'numerico', '°C', NULL, NULL, 'Trazabilidad numérica para evitar sudoración del producto', 'Ejemplo', false, true),
-(30, 8, 'Peso de porción cortada', 'calidad', 'numerico', 'g', NULL, NULL, 'Cartas X-barra y R de pesos exactos de porciones cortadas', 'Ejemplo', false, true),
-(31, 8, 'Velocidad de fraccionamiento y scrap', 'productividad', 'numerico', 'porciones/min', NULL, NULL, 'Porciones por minuto y peso de recorte sobrante', 'Ejemplo', false, true),
-(32, 9, 'Temperatura de almacenamiento en cuarentena', 'inocuidad', 'numerico', '°C', NULL, NULL, 'Registro de temperatura del producto retenido', 'Ejemplo', false, true),
-(33, 9, 'Valor de defecto de origen (pH/humedad)', 'calidad', 'numerico', '', NULL, NULL, 'Trazabilidad del defecto: valor numérico exacto (ej. un pH fuera de rango) que causó el reproceso', 'Ejemplo', false, true),
-(34, 9, 'Índice de reproceso', 'productividad', 'numerico', '%', NULL, NULL, '% del volumen de reproceso frente a la producción total del día', 'Ejemplo', false, true),
-(35, 10, 'Temperatura de cadena de frío', 'inocuidad', 'numerico', '°C', 0.000, 4.000, 'Monitoreo datalogger continuo en bodegas y camiones', 'Ejemplo', false, true),
-(36, 10, 'Días en inventario (rotación FIFO)', 'calidad', 'numerico', 'días', NULL, NULL, 'Índice de rotación: tiempo que un lote permanece en inventario', 'Ejemplo', false, true),
-(37, 10, 'Tiempo operativo de despacho', 'productividad', 'numerico', 'min', NULL, NULL, '% de discrepancias en inventario físico vs. sistema', 'Ejemplo', false, true);
+(1, 1, 'Packaging room temperature', 'inocuidad', 'numerico', '°C', 2.000, 8.000, 'Room temperature logged periodically (cold chain)', 'Example', false, true),
+(2, 1, 'Packed sample weight', 'calidad', 'numerico', 'g', 490.000, 515.000, 'X-bar charts of weights from random sampling (example: 500 g)', 'Example', false, true),
+(3, 1, 'Packaging loss percentage', 'productividad', 'numerico', '%', NULL, NULL, 'Daily control of kg of wasted plastic and % of trimmings (scrap)', 'Example', false, true),
+(4, 2, 'Pasteurization heat curve', 'inocuidad', 'numerico', '°C', NULL, NULL, 'Continuous time/temperature log of the heat treatment', 'Example', false, true),
+(5, 2, 'End-of-line pH', 'calidad', 'numerico', '', NULL, NULL, 'Exact pH at end of line; chart lot-to-lot consistency', 'Example', false, true),
+(6, 2, 'Final moisture (moisture analyzer)', 'calidad', 'numerico', '%', NULL, NULL, 'Moisture percentage by moisture analyzer at end of line', 'Example', false, true),
+(7, 2, 'Mass yield (kg curd / 100 L milk)', 'productividad', 'numerico', 'kg/100L', NULL, NULL, 'Kg of curd obtained per 100 liters of milk processed', 'Example', false, true),
+(8, 3, 'pH — finished product', 'calidad', 'numerico', '', 5.200, 5.900, 'Illustrative range for the finished product', 'Example', false, true),
+(9, 3, 'pH — during cooking', 'calidad', 'numerico', '', 5.000, 5.600, 'Intermediate control point (example)', 'Example', false, true),
+(10, 3, 'Moisture', 'calidad', 'numerico', '%', 44.000, 55.000, NULL, 'Example', false, true),
+(11, 3, 'Melt (oven test)', 'calidad', 'numerico', 'level', 3.000, 5.000, NULL, 'Example', false, true),
+(12, 3, 'Stretch', 'calidad', 'numerico', 'cm', 8.000, 30.000, NULL, 'Example', false, true),
+(13, 3, 'Browning', 'calidad', 'numerico', 'level', 1.000, 3.000, NULL, 'Example', false, true),
+(14, 3, 'Kettle cooking temperature', 'inocuidad', 'numerico', '°C', NULL, NULL, 'Thermal lethality validation', 'Example', false, true),
+(15, 4, 'Water activity (aw)', 'inocuidad', 'numerico', 'aw', NULL, NULL, 'Keep aw low to inhibit molds and pathogens (indirect calculation via moisture)', 'Example', false, true),
+(16, 4, 'Initial and final moisture', 'calidad', 'numerico', '%', NULL, NULL, 'Record initial and final moisture to assess uniformity and avoid oxidative rancidity', 'Example', false, true),
+(17, 4, 'Drying time per lot', 'productividad', 'numerico', 'hours', NULL, NULL, 'Exact drying time and associated energy use', 'Example', false, true),
+(18, 5, 'Dock temperature (receiving)', 'inocuidad', 'numerico', '°C', NULL, NULL, 'Block temperature at receiving', 'Example', false, true),
+(19, 5, 'Incoming raw material pH', 'calidad', 'numerico', '', NULL, NULL, 'Numeric pH of incoming raw material or rework', 'Example', false, true),
+(20, 5, 'Incoming raw material moisture', 'calidad', 'numerico', '%', NULL, NULL, 'Numeric moisture of incoming raw material or rework', 'Example', false, true),
+(21, 5, 'Incoming gross weight and tare', 'productividad', 'numerico', 'kg', NULL, NULL, 'Incoming mass balance', 'Example', false, true),
+(22, 6, 'Salmonella spp. (release)', 'inocuidad', 'booleano', 'Absence/25g', NULL, NULL, NULL, 'RTCA 67.04.50:17', false, true),
+(23, 6, 'Listeria monocytogenes (release)', 'inocuidad', 'booleano', 'Absence/25g', NULL, NULL, NULL, 'RTCA 67.04.50:17', false, true),
+(24, 6, 'Final moisture (output)', 'calidad', 'numerico', '%', NULL, NULL, 'Chart residual moisture for trends and long-term stability', 'Example', false, true),
+(25, 6, 'Net weight recovered', 'productividad', 'numerico', 'kg', NULL, NULL, '% moisture reduction = net weight out / net weight in', 'Example', false, true),
+(26, 7, 'Chamber relative humidity', 'inocuidad', 'numerico', '%', NULL, NULL, 'Monitor to avoid condensation/dripping onto the product', 'Example', false, true),
+(27, 7, 'Browning level (color scale)', 'calidad', 'numerico', 'level', NULL, NULL, 'Numbered scale to standardize rind browning', 'Example', false, true),
+(28, 7, 'Smoking weight loss', 'productividad', 'numerico', '%', NULL, NULL, 'Weight before/after smoking to chart thermal loss', 'Example', false, true),
+(29, 8, 'Cutting room temperature', 'inocuidad', 'numerico', '°C', NULL, NULL, 'Numeric traceability to avoid product sweating', 'Example', false, true),
+(30, 8, 'Cut portion weight', 'calidad', 'numerico', 'g', NULL, NULL, 'X-bar and R charts of exact cut portion weights', 'Example', false, true),
+(31, 8, 'Portioning speed and scrap', 'productividad', 'numerico', 'portions/min', NULL, NULL, 'Portions per minute and weight of leftover trimmings', 'Example', false, true),
+(32, 9, 'Quarantine storage temperature', 'inocuidad', 'numerico', '°C', NULL, NULL, 'Temperature log of held product', 'Example', false, true),
+(33, 9, 'Source defect value (pH/moisture)', 'calidad', 'numerico', '', NULL, NULL, 'Defect traceability: exact numeric value (e.g. an out-of-range pH) that caused the rework', 'Example', false, true),
+(34, 9, 'Rework rate', 'productividad', 'numerico', '%', NULL, NULL, '% of rework volume versus total daily production', 'Example', false, true),
+(35, 10, 'Cold chain temperature', 'inocuidad', 'numerico', '°C', 0.000, 4.000, 'Continuous datalogger monitoring in warehouses and trucks', 'Example', false, true),
+(36, 10, 'Days in inventory (FIFO rotation)', 'calidad', 'numerico', 'days', NULL, NULL, 'Rotation index: time a lot stays in inventory', 'Example', false, true),
+(37, 10, 'Dispatch operating time', 'productividad', 'numerico', 'min', NULL, NULL, '% of discrepancies between physical and system inventory', 'Example', false, true);
 
 -- ============================================================
--- Actualizar las secuencias (para que el próximo id autoincremental
--- continúe después del último id insertado manualmente arriba)
+-- Update the sequences (so the next auto-increment id
+-- continues after the last id inserted manually above)
 -- ============================================================
 SELECT pg_catalog.setval('public.operarios_id_seq', 35, true);
 SELECT pg_catalog.setval('public.procesos_id_seq', 33, true);

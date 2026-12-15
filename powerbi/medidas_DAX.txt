@@ -1,58 +1,58 @@
 // ============================================================
-// Trazabilidad Láctea · Medidas DAX para Power BI
-// Cómo usarlas: Modelado > Nueva medida, pegar UNA a la vez.
-// Tablas (vistas de la base): vista_laboratorio_detalle, vista_produccion_balance,
+// Dairy Traceability · DAX measures for Power BI
+// How to use them: Modeling > New measure, paste ONE at a time.
+// Tables (database views): vista_laboratorio_detalle, vista_produccion_balance,
 // vista_agentes_resumen, vista_carta_control
 // ============================================================
 
-// ---------- Laboratorio y proveedores ----------
-Análisis realizados =
+// ---------- Laboratory and suppliers ----------
+Analyses performed =
 DISTINCTCOUNT ( vista_laboratorio_detalle[analisis_id] )
 
-Mediciones fuera de rango =
+Measurements out of range =
 CALCULATE ( COUNTROWS ( vista_laboratorio_detalle ), vista_laboratorio_detalle[dentro_rango] = FALSE () )
 
-% fuera de rango =
-DIVIDE ( [Mediciones fuera de rango], COUNTROWS ( vista_laboratorio_detalle ) )
+% out of range =
+DIVIDE ( [Measurements out of range], COUNTROWS ( vista_laboratorio_detalle ) )
 
-% cumplimiento =
-1 - [% fuera de rango]
+% compliance =
+1 - [% out of range]
 
-// Color de semáforo para formato condicional (Formato > Color de fondo > Valor de campo)
-Color cumplimiento =
-SWITCH ( TRUE (), [% cumplimiento] >= 0.95, "#2D6A4F", [% cumplimiento] >= 0.85, "#E0A526", "#B85042" )
+// Traffic-light color for conditional formatting (Format > Background color > Field value)
+Compliance color =
+SWITCH ( TRUE (), [% compliance] >= 0.95, "#2D6A4F", [% compliance] >= 0.85, "#E0A526", "#B85042" )
 
-// ---------- Producción ----------
-Producto terminado (kg) =
+// ---------- Production ----------
+Finished product (kg) =
 SUM ( vista_produccion_balance[pt_total_kg] )
 
-Materia prima usada (kg) =
+Raw material used (kg) =
 SUM ( vista_produccion_balance[mp_total_kg] )
 
-Merma (kg) =
+Loss (kg) =
 SUM ( vista_produccion_balance[merma_kg] )
 
-Merma % =
-DIVIDE ( [Merma (kg)], [Materia prima usada (kg)] )
+Loss % =
+DIVIDE ( [Loss (kg)], [Raw material used (kg)] )
 
-Registros de producción =
+Production records =
 DISTINCTCOUNT ( vista_produccion_balance[registro_id] )
 
-// ---------- Agentes ----------
-Despachado =
+// ---------- Agents ----------
+Dispatched =
 SUM ( vista_agentes_resumen[despachado] )
 
-Devuelto =
+Returned =
 SUM ( vista_agentes_resumen[devuelto] )
 
-Vendido =
-[Despachado] - [Devuelto]
+Sold =
+[Dispatched] - [Returned]
 
-% devolución =
-DIVIDE ( [Devuelto], [Despachado] )
+% returned =
+DIVIDE ( [Returned], [Dispatched] )
 
-// ---------- Cartas de control (usar con vista_carta_control) ----------
-// Gráfico de líneas: Eje = fecha; Valores = x_barra, lsc_x, lic_x, linea_central
-// Filtros de página: producto y prueba (una carta por producto y prueba)
-Puntos fuera de control =
+// ---------- Control charts (use with vista_carta_control) ----------
+// Line chart: Axis = fecha; Values = x_barra, lsc_x, lic_x, linea_central
+// Page filters: product and test (one chart per product and test)
+Points out of control =
 CALCULATE ( COUNTROWS ( vista_carta_control ), vista_carta_control[x_fuera_de_control] = TRUE () )

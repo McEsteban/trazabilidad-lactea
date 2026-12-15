@@ -1,26 +1,26 @@
 """
-Trazabilidad Láctea · Datos de demostración (NO es una prueba)
+Dairy Traceability · Demo data (this is NOT a test)
 
-Carga en una base de PRUEBA unas 20 jornadas hábiles seguidas, terminando ayer, con datos realistas:
-recepción y despacho de materia prima, análisis de laboratorio y hojas de producción de cada área.
-Cada producto que analiza Laboratorio (de los que maneja la planta en la demostración) tiene al menos 3 análisis
-por jornada: primero se muestrean los lotes del día y, si ese día no hubo, los lotes recientes (contramuestras).
-Usa solo los productos, proveedores, operarios y el catálogo que ya están en la base.
+Loads about 20 consecutive working days, ending yesterday, of realistic data into a TEST database:
+raw material receiving and dispatch, laboratory analyses and production sheets for every area.
+Every product that Laboratory analyzes (of those the demo plant handles) gets at least 3 analyses
+per day: the day's lots are sampled first and, if there were none that day, recent lots (retained samples).
+It only uses the products, suppliers, operators and catalog already in the database.
 
-Todo entra por la API (mismas validaciones que las tabletas). Como la API registra la hora actual,
-al final se corrigen las fechas con traza.permitir_correccion='on', solo en los registros que creó este script.
+Everything goes in through the API (same validations as the tablets). Since the API records the current time,
+the dates are corrected at the end with traza.permitir_correccion='on', only on the records this script created.
 
-Uso (desde la carpeta del proyecto, con el python del backend porque necesita psycopg2):
-  1) Backend apuntando a la base de prueba, en otro puerto:
+Usage (from the project folder, with the backend's python because it needs psycopg2):
+  1) Backend pointing to the test database, on another port:
        cd backend;  TRAZA_DB_NAME=trazabilidad_prueba uvicorn main:app --port 8001
-  2) PGUSER=postgres PGPASSWORD=... backend/venv/Scripts/python pruebas/datos_demo.py [jornadas]
+  2) PGUSER=postgres PGPASSWORD=... backend/venv/Scripts/python pruebas/datos_demo.py [days]
 
 Variables:
-  TRAZA_URL       backend de prueba (por defecto http://localhost:8001)
-  TRAZA_DB_NAME   base de prueba (por defecto trazabilidad_prueba). Se niega a trabajar sobre "trazabilidad".
-  PGHOST, PGPORT, PGUSER, PGPASSWORD   superusuario (o dueño de las tablas) para corregir las fechas.
-                     Sin PGPASSWORD, deja las correcciones en correccion_fechas_demo.sql para correrlas con psql.
-  TRAZA_SEMILLA   semilla del azar (por defecto 2026): la misma semilla da los mismos datos.
+  TRAZA_URL       test backend (default http://localhost:8001)
+  TRAZA_DB_NAME   test database (default trazabilidad_prueba). It refuses to work on "trazabilidad".
+  PGHOST, PGPORT, PGUSER, PGPASSWORD   superuser (or table owner) to correct the dates.
+                     Without PGPASSWORD, it leaves the corrections in correccion_fechas_demo.sql to run with psql.
+  TRAZA_SEMILLA   random seed (default 2026): the same seed gives the same data.
 """
 import datetime as dt
 import json
@@ -45,18 +45,18 @@ BASE = os.getenv("TRAZA_DB_NAME", "trazabilidad_prueba")
 JORNADAS = int(sys.argv[1]) if len(sys.argv) > 1 else 20
 rnd = random.Random(int(os.getenv("TRAZA_SEMILLA", "2026")))
 ZONA = ZoneInfo("America/Costa_Rica")
-# Feriados de fecha fija (la planta no trabaja)
+# Fixed-date holidays (the plant does not work)
 FERIADOS = {(1, 1), (4, 11), (5, 1), (7, 25), (8, 2), (8, 15), (8, 31), (9, 15), (12, 1), (12, 25)}
 
 if BASE == "trazabilidad" or not re.fullmatch(r"[a-z0-9_]+", BASE):
-    sys.exit(f"Este script solo carga datos en una base de prueba; '{BASE}' no se acepta.")
+    sys.exit(f"This script only loads data into a test database; '{BASE}' is not accepted.")
 
 
-# ------------------------------------------------------------------ conexión
+# ------------------------------------------------------------------ connection
 def conectar(superusuario=False):
     if superusuario:
         usuario, clave = os.getenv("PGUSER", "postgres"), os.getenv("PGPASSWORD")
-    else:   # mismas credenciales que el backend: solo para leer
+    else:   # same credentials as the backend: read-only
         usuario = os.getenv("TRAZA_DB_USER", "traza_app")
         clave = os.getenv("TRAZA_DB_PASSWORD", "traza_dev")
     return psycopg2.connect(host=os.getenv("PGHOST", "localhost"), port=int(os.getenv("PGPORT", "5432")),
@@ -88,7 +88,7 @@ def q(txt): return urllib.parse.quote(txt)
 
 # ------------------------------------------------------------------ fechas
 def jornadas_habiles(n):
-    """Las n jornadas hábiles (lunes a viernes, sin feriados) que terminan ayer, de la más vieja a la más nueva."""
+    """The n working days (Monday to Friday, no holidays) ending yesterday, from oldest to newest."""
     d, dias = dt.datetime.now(ZONA).date() - dt.timedelta(days=1), []
     while len(dias) < n:
         if d.weekday() < 5 and (d.month, d.day) not in FERIADOS:
@@ -98,7 +98,7 @@ def jornadas_habiles(n):
 
 
 def a_las(dia, minutos):
-    """Minutos desde medianoche -> datetime de ese día."""
+    """Minutes since midnight -> datetime of that day."""
     return dt.datetime.combine(dia, dt.time()) + dt.timedelta(minutes=int(minutos))
 
 
@@ -107,26 +107,26 @@ def redondear5(t): return t - dt.timedelta(minutes=t.minute % 5, seconds=t.secon
 def segundos(t): return t.replace(second=rnd.randint(0, 59))
 
 
-# Fechas a corregir al final: tabla -> {id: fecha y hora}
+# Dates to correct at the end: table -> {id: date and time}
 FECHAS = defaultdict(dict)
-LOTES_MEDICION = {}       # lote_id -> fecha y hora (mediciones de empaque y sus alertas)
+LOTES_MEDICION = {}       # lote_id -> date and time (packaging measurements and their alerts)
 TABLAS = {"recepcion_materia_prima": "fecha_recepcion", "despachos_materia_prima": "fecha_registro",
           "movimientos": "fecha_registro", "analisis_laboratorio": "fecha_registro",
           "lotes_produccion": "fecha_registro", "registros_produccion": "fecha_registro"}
 CUENTA = defaultdict(int)
-ANALISIS_DIA = defaultdict(int)   # (producto de laboratorio, día) -> análisis hechos
-LOTES_LAB = defaultdict(list)     # producto de laboratorio -> [(lote, desde cuándo se muestrea, tipo de muestra, proveedor)]
-ULTIMO_PT = {}                    # producto de laboratorio -> último día en que se produjo
-ULTIMA_RECEPCION = {}             # producto de MP -> último día en que se recibió
+ANALISIS_DIA = defaultdict(int)   # (laboratory product, day) -> analyses done
+LOTES_LAB = defaultdict(list)     # laboratory product -> [(lot, sampled since, sample type, supplier)]
+ULTIMO_PT = {}                    # laboratory product -> last day it was produced
+ULTIMA_RECEPCION = {}             # raw material product -> last day it was received
 MIN_ANALISIS = 3
 
 
-# ------------------------------------------------------------------ datos reales de la base
+# ------------------------------------------------------------------ real data from the database
 def cargar_referencias():
     global OPS_LAB, OPS_REC, PROV, PRODS, RANGOS, PROV_DE, CARAC, CAT, OPS
     asignar_claves(B)
-    OPS_LAB = G("/operarios?area=Laboratorio")
-    OPS_REC = G("/operarios?area=" + q("Recepción"))
+    OPS_LAB = G("/operarios?area=Laboratory")
+    OPS_REC = G("/operarios?area=" + q("Receiving"))
     PROV = {p["nombre"]: p for p in G("/proveedores")}
     PRODS = {p["nombre"]: p for p in G("/lab/productos?para=recepcion")}
     RANGOS = {n: G(f"/lab/productos/{p['id']}/pruebas")["numericas"] for n, p in PRODS.items()}
@@ -135,53 +135,53 @@ def cargar_referencias():
     CARAC = [c["nombre"] for c in G("/mp/caracteristicas")]
     tipos = {t["etiqueta"]: t for t in G("/prod/tipos")}
     CAT, OPS = {}, {}
-    for t in ("Fraccionado", "Empaque", "Mozzarella", "Panadero", "Ahumado", "Pasteurización",
-              "Entrada a deshidratado", "Salida de deshidratado"):
+    for t in ("Portioning", "Packaging", "Mozzarella", "Bakery cheese", "Smoked", "Pasteurization",
+              "Dehydration input", "Dehydration output"):
         if t not in tipos:
-            sys.exit(f"El tipo de producción '{t}' no está activo en la base")
-        CAT[t] = [c for c in G("/prod/catalogo?tipo=" + q(t)) if c["marca"] in ("Lácteos Demo", "Selecta")]
+            sys.exit(f"Production type '{t}' is not active in the database")
+        CAT[t] = [c for c in G("/prod/catalogo?tipo=" + q(t)) if c["marca"] in ("Demo Dairy", "Selecta")]
         OPS[t] = G("/operarios?tipo=" + q(t))
     if not (OPS_LAB and OPS_REC and all(OPS.values())):
-        sys.exit("Faltan operarios asignados a Laboratorio, Recepción o a las áreas de producción")
+        sys.exit("Operators assigned to Laboratory, Receiving or the production areas are missing")
     faltan = [p for p in list(MP_PRODUCCION) + list(MP_REVENTA) if not PROV_DE.get(p)]
     if faltan:
-        sys.exit(f"Estos productos no existen o no tienen proveedor en la base: {', '.join(faltan)}")
+        sys.exit(f"These products do not exist or have no supplier in the database: {', '.join(faltan)}")
 
 
-# Materia prima que entra a producción y la que solo se recibe para distribuir.
-# kg por entrega (mín, máx) y si viaja en frío.
-MP_PRODUCCION = {"Semiduro": (500, 1100), "Mozzarella": (400, 900), "Cremoso": (150, 350),
-                 "Fresco y blando": (300, 700), "Fresco y blando para fundir": (150, 350),
-                 "Pizzero": (200, 500), "Turrialba": (100, 250)}
-MP_REVENTA = {"Natilla": (60, 180), "Palmito": (40, 120), "Queso crema": (40, 100),
-              "Yogurt fresa 1 L": (60, 150), "Yogurt mora 1 L": (60, 150),
+# Raw material that goes into production and the one only received for distribution.
+# kg per delivery (min, max) and whether it travels chilled.
+MP_PRODUCCION = {"Semi-hard": (500, 1100), "Mozzarella": (400, 900), "Creamy": (150, 350),
+                 "Fresh soft cheese": (300, 700), "Fresh soft melting cheese": (150, 350),
+                 "Pizza cheese": (200, 500), "Turrialba": (100, 250)}
+MP_REVENTA = {"Sour cream": (60, 180), "Palmito": (40, 120), "Cream cheese": (40, 100),
+              "Strawberry yogurt 1 L": (60, 150), "Blackberry yogurt 1 L": (60, 150),
               "Dulce de leche 200 g": (30, 80), "Dulce de leche 5 kg": (50, 150),
-              "Fruta confitada 1 kg": (40, 120), "Mantequilla": (40, 120)}
-AMBIENTE = ("Dulce de leche", "Fruta confitada")
-CHOFERES = ["Chofer A", "Chofer B", "Chofer C", "Chofer D", "Chofer E", "Chofer F"]   # ficticios
+              "Candied fruit 1 kg": (40, 120), "Butter": (40, 120)}
+AMBIENTE = ("Dulce de leche", "Candied fruit")
+CHOFERES = ["Driver A", "Driver B", "Driver C", "Driver D", "Driver E", "Driver F"]   # fictitious
 
-# Producto del catálogo -> producto que analiza Laboratorio
-LAB_DE = {"SEMIDURO": "Semiduro", "MOZZARELLA": "Mozzarella", "CREMOSO": "Cremoso", "QUESO FRESCO Y BLANDO": "Fresco y blando",
-          "FRESCO Y BLANDO PARA FUNDIR": "Fresco y blando para fundir", "TURRIALBA": "Turrialba", "AHUMADO": "Ahumado",
-          "PIZZERO": "Pizzero", "MEZCLA PIZZERA": "Mezcla pizzera",
-          "MEZCLA NATILLERA": "Mezcla natillera",
-          "MEZCLA PANADERA": "Mezcla panadera"}
-# Fraccionado: producto del catálogo -> de dónde sale el queso (materia prima o bloque propio de ahumado)
-FRACC_FUENTE = {"SEMIDURO": "Semiduro", "MOZZARELLA": "Mozzarella", "CREMOSO": "Cremoso",
-                "QUESO FRESCO Y BLANDO": "Fresco y blando", "FRESCO Y BLANDO PARA FUNDIR": "Fresco y blando para fundir",
-                "TURRIALBA": "Turrialba", "AHUMADO": "#ahumado"}
+# Catalog product -> product that Laboratory analyzes
+LAB_DE = {"SEMI-HARD": "Semi-hard", "MOZZARELLA": "Mozzarella", "CREAMY": "Creamy", "FRESH SOFT CHEESE": "Fresh soft cheese",
+          "FRESH SOFT MELTING CHEESE": "Fresh soft melting cheese", "TURRIALBA": "Turrialba", "SMOKED": "Smoked",
+          "PIZZA CHEESE": "Pizza cheese", "PIZZA BLEND": "Pizza blend",
+          "SOUR CREAM BLEND": "Sour cream blend",
+          "BAKERY BLEND": "Bakery blend"}
+# Portioning: catalog product -> where the cheese comes from (raw material or in-house smoked block)
+FRACC_FUENTE = {"SEMI-HARD": "Semi-hard", "MOZZARELLA": "Mozzarella", "CREAMY": "Creamy",
+                "FRESH SOFT CHEESE": "Fresh soft cheese", "FRESH SOFT MELTING CHEESE": "Fresh soft melting cheese",
+                "TURRIALBA": "Turrialba", "SMOKED": "#ahumado"}
 
 
-# ------------------------------------------------------------------ inventario
+# ------------------------------------------------------------------ inventory
 class Lote:
     def __init__(self, codigo, producto, kg, cuando, proveedor=None):
         self.codigo, self.producto, self.saldo, self.cuando, self.proveedor = codigo, producto, round(kg, 1), cuando, proveedor
 
 
-MP = defaultdict(list)        # producto -> lotes recibidos (FIFO)
-PROPIO = defaultdict(list)    # "#ahumado" | "#panadero" | "#recortes" -> lotes propios
-DESH_ABIERTOS = []            # (lote de entrada, kg que entró, día)
-TANDAS = defaultdict(int)     # (cód. producto, día) -> última tanda usada
+MP = defaultdict(list)        # product -> received lots (FIFO)
+PROPIO = defaultdict(list)    # "#ahumado" | "#panadero" | "#recortes" -> in-house lots
+DESH_ABIERTOS = []            # (input lot, kg that went in, day)
+TANDAS = defaultdict(int)     # (product code, day) -> last batch used
 N_LOTE_MP = defaultdict(int)
 
 
@@ -199,15 +199,15 @@ def despachar(lote, kg, cuando, destino, operario, observaciones=None):
 
 
 def tomar_mp(producto, kg, cuando, hoja):
-    """Despacha de bodega a Producción, del lote más viejo al más nuevo. Devuelve [(lote, kg)]."""
+    """Dispatches from the warehouse to Production, oldest lot first. Returns [(lot, kg)]."""
     sacado, falta = [], round(kg, 1)
     for l in MP[producto]:
         if falta <= 0:
             break
         if l.saldo <= 0 or l.cuando >= cuando:
             continue
-        k = l.saldo if (l.saldo <= falta or l.saldo - falta < 3) else falta     # no dejar colas de menos de 3 kg
-        despachar(l, k, cuando, "Producción", rnd.choice(OPS_REC)["id"], f"Para {hoja}")
+        k = l.saldo if (l.saldo <= falta or l.saldo - falta < 3) else falta     # do not leave remainders under 3 kg
+        despachar(l, k, cuando, "Production", rnd.choice(OPS_REC)["id"], f"For {hoja}")
         sacado.append((l, k)); falta = round(falta - k, 1)
     return sacado
 
@@ -225,7 +225,7 @@ def tomar_propio(clave, kg, cuando):
 
 
 # ------------------------------------------------------------------ laboratorio
-def decimales(prueba): return 1 if prueba == "Humedad" else 2
+def decimales(prueba): return 1 if prueba == "Moisture" else 2
 
 
 def valor(r, fuera):
@@ -249,25 +249,25 @@ def analizar(producto, lote, cuando, tipo_muestra="producto_terminado", proveedo
     rangos = RANGOS.get(producto)
     if not rangos:
         return
-    malo = rnd.choice(rangos) if rnd.random() < 0.10 else None      # ~10 % fuera de rango
-    conformes = [{"prueba": a, "conforme": True} for a in ("Color", "Sabor", "Olor", "Textura")]
+    malo = rnd.choice(rangos) if rnd.random() < 0.10 else None      # ~10 % out of range
+    conformes = [{"prueba": a, "conforme": True} for a in ("Color", "Flavor", "Odor", "Texture")]
     if PRODS[producto]["aplica_fundido"]:
-        conformes += [{"prueba": "Fundido", "conforme": True}, {"prueba": "Hilado", "conforme": True}]
+        conformes += [{"prueba": "Melt", "conforme": True}, {"prueba": "Stretch", "conforme": True}]
     r = P("/lab/analisis", {
         "producto_id": PRODS[producto]["id"], "lote": lote, "tipo_muestra": tipo_muestra, "proveedor_id": proveedor_id,
         "operario_id": rnd.choice(OPS_LAB)["id"], "temperatura_prueba": round(rnd.uniform(18, 22), 1),
         "numericas": [{"prueba": x["prueba"], "valor": valor(x, x is malo)} for x in rangos], "conformes": conformes,
-        "observaciones": "Se avisó a Producción" if malo else None})
+        "observaciones": "Production was notified" if malo else None})
     FECHAS["analisis_laboratorio"][r["id"]] = cuando
     ANALISIS_DIA[(producto, cuando.date())] += 1
     CUENTA["analisis"] += 1
     CUENTA["analisis_" + r["resultado"]] += 1
 
 
-# ------------------------------------------------------------------ recepción
+# ------------------------------------------------------------------ receiving
 def recibir(producto, dia, cuando):
     proveedor = rnd.choice(PROV_DE[producto])
-    sigla = "".join(w[0] for w in re.findall(r"[A-Za-zÁÉÍÓÚáéíóú]+", proveedor)).upper()[:3]
+    sigla = "".join(w[0] for w in re.findall(r"[^\W\d_]+", proveedor)).upper()[:3]
     sigla = sigla.translate(str.maketrans("ÁÉÍÓÚ", "AEIOU"))
     N_LOTE_MP[(sigla, dia)] += 1
     codigo = f"{sigla}{dia:%y%m%d}-{N_LOTE_MP[(sigla, dia)]}{rnd.randint(10, 99)}"
@@ -279,7 +279,7 @@ def recibir(producto, dia, cuando):
         "lote_mp": codigo, "proveedor_id": PROV[proveedor]["id"], "producto": producto, "cantidad": kg, "unidad": "kg",
         "temperatura": round(rnd.uniform(2.0, 6.5), 1) if frio else round(rnd.uniform(22, 26), 1),
         "operario_id": rnd.choice(OPS_REC)["id"],
-        "observaciones": "Se reportó al proveedor" if malas else None,
+        "observaciones": "Reported to the supplier" if malas else None,
         "caracteristicas": [{"caracteristica": c, "conforme": c not in malas} for c in CARAC],
         "chofer": rnd.choice(CHOFERES), "hora_llegada": hhmm(cuando - dt.timedelta(minutes=rnd.randint(25, 45))),
         "hora_salida": hhmm(cuando + dt.timedelta(minutes=rnd.randint(10, 25))),
@@ -292,20 +292,20 @@ def recibir(producto, dia, cuando):
     ULTIMA_RECEPCION[producto] = dia
     if RANGOS.get(producto):
         LOTES_LAB[producto].append((codigo, cuando, "materia_prima", PROV[proveedor]["id"]))
-    if malas:   # lo dañado se devuelve
+    if malas:   # damaged goods are returned
         devolver = round(kg * rnd.uniform(0.04, 0.12), 1)
-        despachar(lote, devolver, cuando + dt.timedelta(minutes=15), "Devolución al proveedor", rnd.choice(OPS_REC)["id"],
-                  f"{malas[0]} no conforme")
-    if RANGOS.get(producto):     # muestra para Laboratorio y su análisis
+        despachar(lote, devolver, cuando + dt.timedelta(minutes=15), "Return to supplier", rnd.choice(OPS_REC)["id"],
+                  f"{malas[0]} non-conforming")
+    if RANGOS.get(producto):     # sample for Laboratory and its analysis
         t = cuando + dt.timedelta(minutes=rnd.randint(30, 75))
-        despachar(lote, 0.5, t - dt.timedelta(minutes=10), "Laboratorio", rnd.choice(OPS_REC)["id"], "Muestra de recepción")
+        despachar(lote, 0.5, t - dt.timedelta(minutes=10), "Laboratory", rnd.choice(OPS_REC)["id"], "Receiving sample")
         analizar(producto, codigo, segundos(t), "materia_prima", PROV[proveedor]["id"])
     return lote
 
 
-# ------------------------------------------------------------------ producción
+# ------------------------------------------------------------------ production
 class Linea:
-    """Una mesa o equipo de la planta: los trabajos van uno detrás del otro."""
+    """A plant table or piece of equipment: jobs run one after another."""
     def __init__(self, dia, inicio_min): self.libre = a_las(dia, inicio_min)
 
     def turno(self, horas):
@@ -341,7 +341,7 @@ def operario(tipo): return rnd.choice(OPS[tipo])
 
 
 def muestreable(lab, codigo, cuando):
-    """Lote de producto terminado que Laboratorio puede muestrear desde que se registra."""
+    """Finished product lot that Laboratory can sample from the moment it is recorded."""
     LOTES_LAB[lab].append((codigo, cuando, "producto_terminado", None))
     ULTIMO_PT[lab] = cuando.date()
     analizar(lab, codigo, segundos(cuando + dt.timedelta(minutes=rnd.randint(20, 60))))
@@ -358,9 +358,9 @@ def fraccionado(dia, linea, c):
     ini, fin = linea.turno(horas)
     if fuente.startswith("#"):
         usados = tomar_propio(fuente, rnd.uniform(*kg), ini)
-        tipo_mp = "Ahumado"
+        tipo_mp = "Smoked"
     else:
-        usados = tomar_mp(fuente, rnd.uniform(*kg), ini - dt.timedelta(minutes=rnd.randint(10, 25)), "fraccionado")
+        usados = tomar_mp(fuente, rnd.uniform(*kg), ini - dt.timedelta(minutes=rnd.randint(10, 25)), "portioning")
         tipo_mp = fuente
     mp = round(sum(k for _, k in usados), 1)
     if mp < 10:
@@ -368,31 +368,31 @@ def fraccionado(dia, linea, c):
         return
     recortes = round(mp * rnd.uniform(0.03, 0.06), 1)
     merma = mp * rnd.uniform(0.005, 0.02)
-    sobrepeso = rnd.uniform(1.005, 1.015)               # cada paquete lleva un poco más del peso nominal
+    sobrepeso = rnd.uniform(1.005, 1.015)               # every pack carries a little more than the nominal weight
     unidades = int((mp - recortes - merma) / (kg_u * sobrepeso))
     pt = round(unidades * kg_u * sobrepeso, 1)
     desechadas = rnd.randint(0, max(1, unidades // 60))
-    o1, o2 = rnd.sample(OPS["Fraccionado"], 2)
-    r, cuando = guardar("Fraccionado", {
+    o1, o2 = rnd.sample(OPS["Portioning"], 2)
+    r, cuando = guardar("Portioning", {
         "catalogo_id": c["id"], "tanda": tanda, "operario_id": o1["id"],
         "materias_primas": [{"tipo": tipo_mp, "lote": l.codigo, "cantidad_kg": k} for l, k in usados],
         "recortes": [{"cantidad_kg": recortes}], "producto_terminado": [{"cantidad_kg": pt}],
-        "materiales": [{"tipo": "Bolsa", "unidades": unidades + desechadas, "unidades_desechadas": desechadas or None},
+        "materiales": [{"tipo": "Bag", "unidades": unidades + desechadas, "unidades_desechadas": desechadas or None},
                        {"tipo": "Etiqueta", "unidades": unidades}],
-        "equipo": {"Balanza": str(rnd.randint(1, 3)), "S. vacío": str(rnd.randint(1, 2))},
-        "responsables": {"Responsable fraccionado": o1["nombre"], "Responsable empaque": o2["nombre"]},
+        "equipo": {"Scale": str(rnd.randint(1, 3)), "Vacuum sealer": str(rnd.randint(1, 2))},
+        "responsables": {"Portioning lead": o1["nombre"], "Packaging lead": o2["nombre"]},
     }, ini, fin, dia)
     PROPIO["#recortes"].append(Lote(r["lote_recortes"], c["producto"], recortes, cuando))
     muestreable(LAB_DE[c["producto"]], r["codigo_lote"], cuando)
 
 
 def familia(c):
-    """Producto de laboratorio de una presentación de Empaque o Mozzarella (None si Laboratorio no lo analiza)."""
-    return "Semiduro Rallado" if c["producto"] == "SEMIDURO" else LAB_DE.get(c["producto"])
+    """Laboratory product for a Packaging or Mozzarella pack size (None if Laboratory does not analyze it)."""
+    return "Grated semi-hard" if c["producto"] == "SEMI-HARD" else LAB_DE.get(c["producto"])
 
 
 def empaque(dia, linea, tipo, c, fuentes):
-    """F-EMP (Empaque y Mozzarella): rallado, molido o rebanado. fuentes = [(fuente, proporción)]."""
+    """F-EMP (Packaging and Mozzarella): grated, ground or sliced. fuentes = [(source, share)]."""
     tanda = siguiente_tanda(c, dia)
     if tanda is None:
         return
@@ -401,7 +401,7 @@ def empaque(dia, linea, tipo, c, fuentes):
     usados = []
     for fuente, prop in fuentes:
         if fuente.startswith("#"):
-            usados += [("Panadero", l, k) for l, k in tomar_propio(fuente, total * prop, ini)]
+            usados += [("Bakery cheese", l, k) for l, k in tomar_propio(fuente, total * prop, ini)]
         else:
             usados += [(fuente, l, k) for l, k in
                        tomar_mp(fuente, total * prop, ini - dt.timedelta(minutes=rnd.randint(10, 25)), tipo.lower())]
@@ -410,19 +410,19 @@ def empaque(dia, linea, tipo, c, fuentes):
         TANDAS[(c["cod_producto"], dia)] -= 1
         return
     unidades = int(mp * (1 - rnd.uniform(0.01, 0.03)) / c["kg_por_unidad"])
-    rallado = "rallado" in c["presentacion"].lower() or "molido" in c["presentacion"].lower()
-    aditivos = ([{"tipo": "Desecante fibra / celulosa", "cantidad_kg": round(mp * rnd.uniform(0.004, 0.008), 2)},
-                 {"tipo": "Desecante almidón", "cantidad_kg": round(mp * rnd.uniform(0.003, 0.006), 2)}] if rallado else [])
+    rallado = "grated" in c["presentacion"].lower() or "ground" in c["presentacion"].lower()
+    aditivos = ([{"tipo": "Fiber / cellulose anti-caking agent", "cantidad_kg": round(mp * rnd.uniform(0.004, 0.008), 2)},
+                 {"tipo": "Starch anti-caking agent", "cantidad_kg": round(mp * rnd.uniform(0.003, 0.006), 2)}] if rallado else [])
     o = rnd.sample(OPS[tipo], 3)
     desechadas = rnd.randint(0, max(1, unidades // 80))
     r, cuando = guardar(tipo, {
         "catalogo_id": c["id"], "tanda": tanda, "operario_id": o[0]["id"], "unidades_total": unidades,
         "materias_primas": [{"tipo": f, "lote": l.codigo, "cantidad_kg": k} for f, l, k in usados],
         "aditivos": aditivos,
-        "materiales": [{"tipo": "Bolsa", "unidades": unidades + desechadas, "unidades_desechadas": desechadas or None},
+        "materiales": [{"tipo": "Bag", "unidades": unidades + desechadas, "unidades_desechadas": desechadas or None},
                        {"tipo": "Etiqueta", "unidades": unidades}],
-        "equipo": {**({"Molino": "1"} if rallado else {}), "Balanza": str(rnd.randint(1, 3)), "Selladora vacío": "1"},
-        "responsables": {f"Colaborador {i + 1}": x["nombre"] for i, x in enumerate(o)},
+        "equipo": {**({"Mill": "1"} if rallado else {}), "Scale": str(rnd.randint(1, 3)), "Vacuum sealer": "1"},
+        "responsables": {f"Team member {i + 1}": x["nombre"] for i, x in enumerate(o)},
     }, ini, fin, dia)
     lab = familia(c)
     if lab:
@@ -430,60 +430,60 @@ def empaque(dia, linea, tipo, c, fuentes):
 
 
 def panadero(dia, linea):
-    c = CAT["Panadero"][0]
+    c = CAT["Bakery cheese"][0]
     tanda = siguiente_tanda(c, dia)
     ini, fin = linea.turno(rnd.uniform(3.0, 4.5))
-    queso = tomar_mp("Fresco y blando", rnd.uniform(150, 260), ini - dt.timedelta(minutes=15), "panadero")
+    queso = tomar_mp("Fresh soft cheese", rnd.uniform(150, 260), ini - dt.timedelta(minutes=15), "bakery cheese")
     rec = tomar_propio("#recortes", min(saldo(PROPIO["#recortes"], ini), rnd.uniform(40, 90)), ini)
     base = sum(k for _, k in queso) + sum(k for _, k in rec)
     if base < 50:
         return
-    ingredientes = ([{"tipo": "Queso fresco y blando", "lote": l.codigo, "cantidad_kg": k} for l, k in queso] +
-                    [{"tipo": "Recortes", "lote": l.codigo, "cantidad_kg": k} for l, k in rec] +
-                    [{"tipo": "Citrato de sodio", "cantidad_kg": round(base * rnd.uniform(0.02, 0.03), 1)},
-                     {"tipo": "Almidón", "cantidad_kg": round(base * rnd.uniform(0.03, 0.04), 1)},
-                     {"tipo": "Almidón", "cantidad_kg": round(base * rnd.uniform(0.015, 0.025), 1)},
-                     {"tipo": "Sal", "cantidad_kg": round(base * rnd.uniform(0.02, 0.03), 1)},
+    ingredientes = ([{"tipo": "Fresh soft cheese", "lote": l.codigo, "cantidad_kg": k} for l, k in queso] +
+                    [{"tipo": "Trimmings", "lote": l.codigo, "cantidad_kg": k} for l, k in rec] +
+                    [{"tipo": "Sodium citrate", "cantidad_kg": round(base * rnd.uniform(0.02, 0.03), 1)},
+                     {"tipo": "Starch", "cantidad_kg": round(base * rnd.uniform(0.03, 0.04), 1)},
+                     {"tipo": "Starch", "cantidad_kg": round(base * rnd.uniform(0.015, 0.025), 1)},
+                     {"tipo": "Salt", "cantidad_kg": round(base * rnd.uniform(0.02, 0.03), 1)},
                      {"tipo": "Agua", "cantidad_kg": round(base * rnd.uniform(0.10, 0.14), 1)}])
     total = sum(x["cantidad_kg"] for x in ingredientes)
     pt = round(total * (1 - rnd.uniform(0.03, 0.07)), 1)
-    r, cuando = guardar("Panadero", {
-        "catalogo_id": c["id"], "tanda": tanda, "operario_id": operario("Panadero")["id"],
+    r, cuando = guardar("Bakery cheese", {
+        "catalogo_id": c["id"], "tanda": tanda, "operario_id": operario("Bakery cheese")["id"],
         "materias_primas": ingredientes, "producto_terminado": [{"cantidad_kg": pt}],
-        "proceso": {"Marmita": str(rnd.randint(1, 2)), "Balanza": "1", "Tiempo adaptación (min)": str(rnd.randint(10, 15)),
-                    "Tiempo cocción (min)": str(rnd.randint(25, 40)), "Temperatura cocción (°C)": str(rnd.randint(72, 80)),
-                    "Número de moldes": str(round(pt / 10))},
+        "proceso": {"Kettle": str(rnd.randint(1, 2)), "Scale": "1", "Conditioning time (min)": str(rnd.randint(10, 15)),
+                    "Cooking time (min)": str(rnd.randint(25, 40)), "Cooking temperature (°C)": str(rnd.randint(72, 80)),
+                    "Number of molds": str(round(pt / 10))},
     }, ini, fin, dia)
-    PROPIO["#panadero"].append(Lote(r["codigo_lote"], "PANADERO", pt, cuando))
+    PROPIO["#panadero"].append(Lote(r["codigo_lote"], "BAKERY CHEESE", pt, cuando))
     return cuando
 
 
 def ahumado(dia, linea):
-    c = CAT["Ahumado"][0]
+    c = CAT["Smoked"][0]
     tanda = siguiente_tanda(c, dia)
     ini, fin = linea.turno(rnd.uniform(5.0, 6.5))
-    usados = tomar_mp("Semiduro", rnd.uniform(120, 220), ini - dt.timedelta(minutes=15), "ahumado")
+    usados = tomar_mp("Semi-hard", rnd.uniform(120, 220), ini - dt.timedelta(minutes=15), "smoking")
     mp = sum(k for _, k in usados)
     if mp < 50:
         return
     pt = round(mp * (1 - rnd.uniform(0.03, 0.06)), 1)
-    r, cuando = guardar("Ahumado", {
-        "catalogo_id": c["id"], "tanda": tanda, "operario_id": operario("Ahumado")["id"],
-        "materias_primas": [{"tipo": "Semiduro", "lote": l.codigo, "cantidad_kg": k} for l, k in usados],
+    r, cuando = guardar("Smoked", {
+        "catalogo_id": c["id"], "tanda": tanda, "operario_id": operario("Smoked")["id"],
+        "materias_primas": [{"tipo": "Semi-hard", "lote": l.codigo, "cantidad_kg": k} for l, k in usados],
         "producto_terminado": [{"cantidad_kg": pt}],
     }, ini, fin, dia)
-    PROPIO["#ahumado"].append(Lote(r["codigo_lote"], "AHUMADO", pt, cuando))
-    muestreable("Ahumado", r["codigo_lote"], cuando)
+    PROPIO["#ahumado"].append(Lote(r["codigo_lote"], "SMOKED", pt, cuando))
+    muestreable("Smoked", r["codigo_lote"], cuando)
 
 
 def pasteurizacion(dia, linea):
     ini, fin = linea.turno(rnd.uniform(2.0, 3.0))
-    usados = tomar_mp("Fresco y blando", rnd.uniform(150, 300), ini - dt.timedelta(minutes=15), "pasteurización")
+    usados = tomar_mp("Fresh soft cheese", rnd.uniform(150, 300), ini - dt.timedelta(minutes=15), "pasteurization")
     mp = sum(k for _, k in usados)
     if mp < 50:
         return
-    guardar("Pasteurización", {
-        "operario_id": operario("Pasteurización")["id"],
+    guardar("Pasteurization", {
+        "operario_id": operario("Pasteurization")["id"],
         "materias_primas": [{"lote": l.codigo, "cantidad_kg": k} for l, k in usados],
         "producto_terminado": [{"cantidad_kg": round(mp * (1 - rnd.uniform(0.01, 0.03)), 1)}],
     }, ini, fin, dia)
@@ -492,16 +492,16 @@ def pasteurizacion(dia, linea):
 def entrada_deshidratado(dia, linea):
     if saldo(PROPIO["#ahumado"], a_las(dia, 0)) < 60:
         return
-    c = next(x for x in CAT["Entrada a deshidratado"] if x["presentacion"] == "Block")
+    c = next(x for x in CAT["Dehydration input"] if x["presentacion"] == "Block")
     tanda = siguiente_tanda(c, dia)
     ini, fin = linea.turno(rnd.uniform(1.0, 1.5))
     usados = tomar_propio("#ahumado", rnd.uniform(60, 150), ini)
     queso = sum(k for _, k in usados)
     sal = round(queso * rnd.uniform(0.02, 0.03), 1)
-    r, _ = guardar("Entrada a deshidratado", {
-        "catalogo_id": c["id"], "tanda": tanda, "operario_id": operario("Entrada a deshidratado")["id"],
-        "materias_primas": [{"tipo": "Ahumado", "lote": l.codigo, "cantidad_kg": k} for l, k in usados],
-        "aditivos": [{"tipo": "Sal", "cantidad_kg": sal}], "proceso": {"Cajón #": str(rnd.randint(1, 4))},
+    r, _ = guardar("Dehydration input", {
+        "catalogo_id": c["id"], "tanda": tanda, "operario_id": operario("Dehydration input")["id"],
+        "materias_primas": [{"tipo": "Smoked", "lote": l.codigo, "cantidad_kg": k} for l, k in usados],
+        "aditivos": [{"tipo": "Salt", "cantidad_kg": sal}], "proceso": {"Bin #": str(rnd.randint(1, 4))},
     }, ini, fin, dia)
     DESH_ABIERTOS.append((r["codigo_lote"], r["mp_total_kg"], dia))
 
@@ -509,42 +509,42 @@ def entrada_deshidratado(dia, linea):
 def salida_deshidratado(dia, linea, dias):
     for item in list(DESH_ABIERTOS):
         lote, entro, d_entrada = item
-        if dias.index(dia) - dias.index(d_entrada) < 2:      # el secado tarda dos jornadas
+        if dias.index(dia) - dias.index(d_entrada) < 2:      # drying takes two working days
             continue
         ini, fin = linea.turno(rnd.uniform(0.8, 1.2))
         total = float(entro) * rnd.uniform(0.58, 0.66)
         pesos, falta = [], total
         while falta > 0.5:
             p = round(min(falta, rnd.uniform(20, 25)), 1); pesos.append({"cantidad_kg": p}); falta -= p
-        guardar("Salida de deshidratado", {"lote_origen": lote, "operario_id": operario("Salida de deshidratado")["id"],
+        guardar("Dehydration output", {"lote_origen": lote, "operario_id": operario("Dehydration output")["id"],
                                            "producto_terminado": pesos}, ini, fin, dia)
         DESH_ABIERTOS.remove(item)
 
 
-# ------------------------------------------------------------------ una jornada
+# ------------------------------------------------------------------ one working day
 def jornada(dia, dias):
-    primera = dia == dias[0]      # la primera jornada arranca con de todo, para que Laboratorio tenga qué muestrear
+    primera = dia == dias[0]      # the first day starts with a bit of everything, so Laboratory has something to sample
     hay_panadero = primera or rnd.random() < 0.85
     hay_ahumado = primera or dia.weekday() in (0, 2, 4)
     hay_pasteur = dia.weekday() in (1, 3)
     hay_desh = dia.weekday() in (1, 3)
 
-    # 1) Plan del día: qué se va a producir y cuánta materia prima hace falta
-    fracc = [c for c in CAT["Fraccionado"] if c["producto"] in FRACC_FUENTE and c["kg_por_unidad"]]
+    # 1) Day plan: what will be produced and how much raw material is needed
+    fracc = [c for c in CAT["Portioning"] if c["producto"] in FRACC_FUENTE and c["kg_por_unidad"]]
     plan_fracc = rnd.sample([c for c in fracc if FRACC_FUENTE[c["producto"]] != "#ahumado"], rnd.randint(3, 4))
     if saldo(PROPIO["#ahumado"], a_las(dia, 0)) > 40 and rnd.random() < 0.6:
         plan_fracc.append(rnd.choice([c for c in fracc if FRACC_FUENTE[c["producto"]] == "#ahumado"]))
-    cat_e = {(c["producto"], c["presentacion"]): c for c in CAT["Empaque"] if c["kg_por_unidad"]}
+    cat_e = {(c["producto"], c["presentacion"]): c for c in CAT["Packaging"] if c["kg_por_unidad"]}
     cat_m = {(c["producto"], c["presentacion"]): c for c in CAT["Mozzarella"] if c["kg_por_unidad"]}
-    opciones_e = [(c, [("Semiduro", 1.0)]) for (p, _), c in cat_e.items() if p in ("SEMIDURO", "MEZCLA NATILLERA")]
+    opciones_e = [(c, [("Semi-hard", 1.0)]) for (p, _), c in cat_e.items() if p in ("SEMI-HARD", "SOUR CREAM BLEND")]
     if hay_panadero or saldo(PROPIO["#panadero"], a_las(dia, 0)) > 100:
-        opciones_e += [(c, [("#panadero", 1.0)]) for (p, _), c in cat_e.items() if p.startswith("MEZCLA PANADERA")]
+        opciones_e += [(c, [("#panadero", 1.0)]) for (p, _), c in cat_e.items() if p.startswith("BAKERY BLEND")]
     opciones_m = ([(c, [("Mozzarella", 1.0)]) for (p, _), c in cat_m.items() if p == "MOZZARELLA"] +
-                  [(c, [("Pizzero", 1.0)]) for (p, _), c in cat_m.items() if p == "PIZZERO"] +
-                  [(c, [("Mozzarella", 0.6), ("Pizzero", 0.4)]) for (p, _), c in cat_m.items() if p.startswith("MEZCLA PIZZERA")])
+                  [(c, [("Pizza cheese", 1.0)]) for (p, _), c in cat_m.items() if p == "PIZZA CHEESE"] +
+                  [(c, [("Mozzarella", 0.6), ("Pizza cheese", 0.4)]) for (p, _), c in cat_m.items() if p.startswith("PIZZA BLEND")])
     plan_e = rnd.sample(opciones_e, rnd.randint(1, 2))
     plan_m = rnd.sample(opciones_m, rnd.randint(1, 2))
-    # Rallados y mezclas que llevan 3 jornadas o más sin producirse entran al plan (así siempre hay lotes recientes)
+    # Grated products and blends not produced for 3 or more days enter the plan (so there are always recent lots)
     for plan, opciones in ((plan_e, opciones_e), (plan_m, opciones_m)):
         en_plan = {familia(c) for c, _ in plan}
         for fam in sorted({familia(c) for c, _ in opciones} - {None} - en_plan):
@@ -561,11 +561,11 @@ def jornada(dia, dias):
         for f, prop in fuentes:
             if not f.startswith("#"):
                 necesidad[f] += 250 * prop
-    if hay_panadero: necesidad["Fresco y blando"] += 260
-    if hay_pasteur: necesidad["Fresco y blando"] += 300
-    if hay_ahumado: necesidad["Semiduro"] += 220
+    if hay_panadero: necesidad["Fresh soft cheese"] += 260
+    if hay_pasteur: necesidad["Fresh soft cheese"] += 300
+    if hay_ahumado: necesidad["Semi-hard"] += 220
 
-    # 2) Recepción de 05:45 a 07:15: entra lo que falta (y a veces se adelanta una entrega)
+    # 2) Receiving from 05:45 to 07:15: what is missing comes in (and sometimes a delivery arrives early)
     entregas = []
     for p in MP_PRODUCCION:
         disponible = saldo(MP[p], a_las(dia, 23 * 60))
@@ -573,7 +573,7 @@ def jornada(dia, dias):
             entregas.append(p); disponible += MP_PRODUCCION[p][0]
         if disponible < necesidad[p] * 2.5 and rnd.random() < 0.15:
             entregas.append(p)
-    # productos de distribución que Laboratorio analiza: entran por lo menos cada 4 días
+    # distribution products that Laboratory analyzes: they come in at least every 4 days
     con_rango = [p for p in MP_REVENTA if RANGOS.get(p)]
     for p in con_rango:
         u = ULTIMA_RECEPCION.get(p)
@@ -585,8 +585,8 @@ def jornada(dia, dias):
     for p, m in zip(entregas, horas):
         recibir(p, dia, segundos(a_las(dia, m)))
 
-    # 3) Producción: cada área con sus mesas o equipos. La cocina va primero: el bloque panadero de hoy
-    #    puede entrar a la mezcla panadera cuando ya salió de la marmita.
+    # 3) Production: each area with its tables or equipment. The kitchen goes first: today's bakery cheese block
+    #    can go into the bakery blend once it is out of the kettle.
     cocina = Linea(dia, 7 * 60 + 20)
     fin_panadero = panadero(dia, cocina) if hay_panadero else None
     if hay_pasteur: pasteurizacion(dia, cocina)
@@ -598,22 +598,22 @@ def jornada(dia, dias):
     for c, fuentes in sorted(plan_e, key=lambda x: x[1][0][0] == "#panadero"):
         if fuentes[0][0] == "#panadero" and fin_panadero:
             mesa_e.libre = max(mesa_e.libre, fin_panadero)
-        empaque(dia, mesa_e, "Empaque", c, fuentes)
+        empaque(dia, mesa_e, "Packaging", c, fuentes)
     for c, fuentes in plan_m:
         empaque(dia, mesa_m, "Mozzarella", c, fuentes)
     secador = Linea(dia, 8 * 60)
     salida_deshidratado(dia, secador, dias)
     if hay_desh: entrada_deshidratado(dia, secador)
 
-    # 4) Productos de distribución: salen de bodega en las jornadas siguientes
+    # 4) Distribution products: they leave the warehouse on the following days
     for p in MP_REVENTA:
         for l in MP[p]:
             if l.saldo > 0 and l.cuando.date() < dia:
                 k = l.saldo if l.saldo < 40 or rnd.random() < 0.4 else round(l.saldo * rnd.uniform(0.3, 0.6), 1)
-                despachar(l, k, segundos(a_las(dia, rnd.randint(10 * 60, 14 * 60))), "Bodega de distribución",
+                despachar(l, k, segundos(a_las(dia, rnd.randint(10 * 60, 14 * 60))), "Distribution warehouse",
                           rnd.choice(OPS_REC)["id"])
 
-    # 5) Laboratorio completa por lo menos 3 análisis por producto: lotes del día o, si no hubo, contramuestras recientes
+    # 5) Laboratory completes at least 3 analyses per product: the day's lots or, if there were none, recent retained samples
     completar_laboratorio(dia)
 
 
@@ -629,9 +629,9 @@ def completar_laboratorio(dia):
             analizar(producto, lote, segundos(cuando), tipo, proveedor)
 
 
-# ------------------------------------------------------------------ verificación y corrección de fechas
+# ------------------------------------------------------------------ verification and date correction
 def ultimo_id_api_vs_base():
-    """¿El backend ve exactamente lo mismo que la base de prueba? Compara (id, lote) de lo último que lista la API."""
+    """Does the backend see exactly the same as the test database? Compares (id, lot) of the latest items the API lists."""
     pruebas = [("/mp/recepciones?limit=50", "lote_mp", "SELECT id, lote_mp AS l FROM recepcion_materia_prima"),
                ("/lab/analisis?limit=50", "lote", "SELECT id, lote AS l FROM analisis_laboratorio"),
                ("/prod/registros?limit=50", "codigo_lote",
@@ -665,7 +665,7 @@ def sentencias_correccion():
 
 
 GUARDIA = (f"DO $$ BEGIN IF current_database() <> '{BASE}' THEN "
-           f"RAISE EXCEPTION 'Esta corrección es para la base {BASE}'; END IF; END $$;")
+           f"RAISE EXCEPTION 'This correction is for the {BASE} database'; END IF; END $$;")
 
 
 def corregir_fechas():
@@ -675,55 +675,55 @@ def corregir_fechas():
     if not os.getenv("PGPASSWORD"):
         archivo = os.path.abspath(os.getenv("TRAZA_SQL_SALIDA", "correccion_fechas_demo.sql"))
         with open(archivo, "w", encoding="utf-8") as f:
-            f.write("-- Generado por pruebas/datos_demo.py: pasa los registros de demostración a sus jornadas.\n"
+            f.write("-- Generated by pruebas/datos_demo.py: moves the demo records to their working days.\n"
                     f"-- psql -v ON_ERROR_STOP=1 -U postgres -d {BASE} -f correccion_fechas_demo.sql\n"
                     "BEGIN;\n" + GUARDIA + "\nSET LOCAL traza.permitir_correccion = 'on';\n" + "\n".join(s) + "\nCOMMIT;\n")
-        print(f"\nSin PGPASSWORD no puedo corregir las fechas. Quedaron en {archivo}")
+        print(f"\nWithout PGPASSWORD I cannot correct the dates. They were left in {archivo}")
         return False
     with conectar(superusuario=True) as conn, conn.cursor() as cur:
         cur.execute(GUARDIA)
         cur.execute("SET LOCAL traza.permitir_correccion = 'on';")
         for x in s:
             cur.execute(x)
-    print("Fechas corregidas.")
+    print("Dates corrected.")
     return True
 
 
 def resumen():
     filas = leer("""
-        SELECT 'Recepción de MP' AS modulo, 'recepciones' AS que, count(*) AS n FROM recepcion_materia_prima
-        UNION ALL SELECT 'Recepción de MP', 'características revisadas', count(*) FROM recepcion_mp_caracteristicas
-        UNION ALL SELECT 'Despacho de MP', 'despachos', count(*) FROM despachos_materia_prima
-        UNION ALL SELECT 'Despacho de MP', '  a ' || destino, count(*) FROM despachos_materia_prima GROUP BY destino
-        UNION ALL SELECT 'Documentos (viajes)', 'movimientos', count(*) FROM movimientos
-        UNION ALL SELECT 'Documentos (viajes)', 'renglones', count(*) FROM movimiento_lineas
-        UNION ALL SELECT 'Laboratorio', 'análisis', count(*) FROM analisis_laboratorio
-        UNION ALL SELECT 'Laboratorio', '  ' || resultado, count(*) FROM analisis_laboratorio GROUP BY resultado
-        UNION ALL SELECT 'Laboratorio', 'mediciones de detalle', count(*) FROM analisis_lab_detalle
-        UNION ALL SELECT 'Producción', 'hojas (registros)', count(*) FROM registros_produccion
-        UNION ALL SELECT 'Producción', '  ' || formulario || ' ' || tipo_produccion, count(*) FROM registros_produccion
+        SELECT 'Raw material receiving' AS modulo, 'receipts' AS que, count(*) AS n FROM recepcion_materia_prima
+        UNION ALL SELECT 'Raw material receiving', 'characteristics checked', count(*) FROM recepcion_mp_caracteristicas
+        UNION ALL SELECT 'Raw material dispatch', 'dispatches', count(*) FROM despachos_materia_prima
+        UNION ALL SELECT 'Raw material dispatch', '  to ' || destino, count(*) FROM despachos_materia_prima GROUP BY destino
+        UNION ALL SELECT 'Documents (trips)', 'movements', count(*) FROM movimientos
+        UNION ALL SELECT 'Documents (trips)', 'rows', count(*) FROM movimiento_lineas
+        UNION ALL SELECT 'Laboratory', 'analyses', count(*) FROM analisis_laboratorio
+        UNION ALL SELECT 'Laboratory', '  ' || resultado, count(*) FROM analisis_laboratorio GROUP BY resultado
+        UNION ALL SELECT 'Laboratory', 'detail measurements', count(*) FROM analisis_lab_detalle
+        UNION ALL SELECT 'Production', 'sheets (records)', count(*) FROM registros_produccion
+        UNION ALL SELECT 'Production', '  ' || formulario || ' ' || tipo_produccion, count(*) FROM registros_produccion
                   GROUP BY formulario, tipo_produccion
-        UNION ALL SELECT 'Producción', 'lotes', count(*) FROM lotes_produccion
-        UNION ALL SELECT 'Producción', 'renglones de las hojas', count(*) FROM registro_prod_lineas
-        UNION ALL SELECT 'Producción', 'mediciones de merma de empaque', count(*) FROM mediciones
-        UNION ALL SELECT 'Producción', 'alertas', count(*) FROM alertas""")
-    print("\nRegistros en la base", BASE)
+        UNION ALL SELECT 'Production', 'lots', count(*) FROM lotes_produccion
+        UNION ALL SELECT 'Production', 'sheet rows', count(*) FROM registro_prod_lineas
+        UNION ALL SELECT 'Production', 'packaging loss measurements', count(*) FROM mediciones
+        UNION ALL SELECT 'Production', 'alerts', count(*) FROM alertas""")
+    print("\nRecords in the database", BASE)
     modulo = None
     for f in filas:
         if f["modulo"] != modulo:
             modulo = f["modulo"]; print(f"  {modulo}")
         print(f"    {f['que']:<45}{f['n']:>6}")
     for f in leer("""
-            SELECT 'recepciones' AS que, min(fecha_recepcion)::date AS desde, max(fecha_recepcion)::date AS hasta,
+            SELECT 'receipts' AS que, min(fecha_recepcion)::date AS desde, max(fecha_recepcion)::date AS hasta,
                    count(DISTINCT fecha_recepcion::date) AS dias FROM recepcion_materia_prima
-            UNION ALL SELECT 'despachos', min(fecha_registro)::date, max(fecha_registro)::date, count(DISTINCT fecha_registro::date)
+            UNION ALL SELECT 'dispatches', min(fecha_registro)::date, max(fecha_registro)::date, count(DISTINCT fecha_registro::date)
                    FROM despachos_materia_prima
-            UNION ALL SELECT 'análisis', min(fecha_registro)::date, max(fecha_registro)::date, count(DISTINCT fecha_registro::date)
+            UNION ALL SELECT 'analyses', min(fecha_registro)::date, max(fecha_registro)::date, count(DISTINCT fecha_registro::date)
                    FROM analisis_laboratorio
-            UNION ALL SELECT 'hojas de producción', min(fecha_registro)::date, max(fecha_registro)::date,
+            UNION ALL SELECT 'production sheets', min(fecha_registro)::date, max(fecha_registro)::date,
                    count(DISTINCT fecha_registro::date) FROM registros_produccion"""):
-        print(f"  Fechas de {f['que']:<22}{f['desde']} a {f['hasta']}  ({f['dias']} días)")
-    print("\nAnálisis por producto y jornada (mínimo · máximo · jornadas con análisis)")
+        print(f"  Dates of {f['que']:<22}{f['desde']} to {f['hasta']}  ({f['dias']} days)")
+    print("\nAnalyses per product and day (minimum · maximum · days with analyses)")
     for f in leer("""
             SELECT p.nombre, min(x.n) AS minimo, max(x.n) AS maximo, count(*) AS dias
             FROM (SELECT producto_id, fecha_registro::date AS dia, count(*) AS n FROM analisis_laboratorio GROUP BY 1, 2) x
@@ -733,13 +733,13 @@ def resumen():
 
 def main():
     dias = jornadas_habiles(JORNADAS)
-    print(f"Backend {B} · base {BASE} · {len(dias)} jornadas: {dias[0]} a {dias[-1]}")
+    print(f"Backend {B} · database {BASE} · {len(dias)} working days: {dias[0]} to {dias[-1]}")
     if leer("SELECT current_database() AS b")[0]["b"] != BASE:
-        sys.exit("La conexión directa no quedó en la base de prueba")
+        sys.exit("The direct connection did not end up on the test database")
     if not ultimo_id_api_vs_base():
-        sys.exit(f"El backend {B} no parece estar conectado a la base {BASE}: no se cargó nada.")
+        sys.exit(f"The backend {B} does not seem to be connected to the {BASE} database: nothing was loaded.")
     if leer("SELECT 1 FROM registros_produccion WHERE fecha_elaboracion BETWEEN %s AND %s LIMIT 1", (dias[0], dias[-1])):
-        sys.exit("Ya hay hojas de producción en esas fechas: este script se corre una sola vez sobre una base recién instalada.")
+        sys.exit("There are already production sheets on those dates: this script runs only once on a freshly installed database.")
     cargar_referencias()
 
     error = None
@@ -748,21 +748,21 @@ def main():
             antes = dict(CUENTA)
             jornada(dia, dias)
             if i == 0 and not ultimo_id_api_vs_base():
-                raise RuntimeError(f"Lo registrado por el backend no aparece en {BASE}. Se detiene la carga.")
-            print(f"  {dia:%a %d/%m}  recepciones {CUENTA['recepciones'] - antes.get('recepciones', 0):>2} · "
-                  f"despachos {CUENTA['despachos'] - antes.get('despachos', 0):>2} · "
-                  f"hojas {CUENTA['registros'] - antes.get('registros', 0):>2} · "
-                  f"análisis {CUENTA['analisis'] - antes.get('analisis', 0):>2}")
-    except Exception as e:                         # se corrigen las fechas de lo que sí entró
+                raise RuntimeError(f"What the backend recorded does not appear in {BASE}. Stopping the load.")
+            print(f"  {dia:%a %d/%m}  receipts {CUENTA['recepciones'] - antes.get('recepciones', 0):>2} · "
+                  f"dispatches {CUENTA['despachos'] - antes.get('despachos', 0):>2} · "
+                  f"sheets {CUENTA['registros'] - antes.get('registros', 0):>2} · "
+                  f"analyses {CUENTA['analisis'] - antes.get('analisis', 0):>2}")
+    except Exception as e:                         # the dates of what did get in are corrected
         error = e
     corregido = corregir_fechas()
     nc = CUENTA["analisis_no_conforme"]
-    print(f"Análisis no conformes: {nc} de {CUENTA['analisis']} ({100 * nc / max(CUENTA['analisis'], 1):.1f} %)")
+    print(f"Non-conforming analyses: {nc} of {CUENTA['analisis']} ({100 * nc / max(CUENTA['analisis'], 1):.1f} %)")
     resumen()
     if corregido is False:
-        print("  (las fechas siguen siendo las de hoy hasta correr el archivo de corrección)")
+        print("  (the dates stay as today's until the correction file is run)")
     if error:
-        sys.exit(f"\nLa carga se detuvo: {error}")
+        sys.exit(f"\nThe load stopped: {error}")
 
 
 if __name__ == "__main__":

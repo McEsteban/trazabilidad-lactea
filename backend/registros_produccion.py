@@ -1,17 +1,17 @@
 """
-Trazabilidad Láctea · Formularios digitales de PRODUCCIÓN (hojas en papel de la planta)
+Dairy Traceability · Digital PRODUCTION forms (the plant's paper sheets)
 
-  F-FRA  Elaboración de fraccionados      -> unidades, recortes (lo que sobra) y MERMA
-  F-EMP  Empaque y transformación         -> producto = unidades x peso y SOBRANTE (la usan Empaque y Mozzarella)
-  F-ANA  Producción de análogo            -> ingredientes y proceso (marmita, tiempos, temperatura)
-  F-PAN  Producción de queso panadero     -> ingredientes y proceso
-  F-AHU  Elaboración de ahumado           -> materias primas y cantidad producida
-  F-DES-E  Entrada de producto a deshidratado -> quesos (lote, producto, proveedor) y sal; genera el lote
-  F-DES-S  Salida de producto deshidratado  -> pesos netos del lote que entró; calcula la merma del secado
+  F-FRA  Portioning                      -> units, trimmings (leftover) and LOSS
+  F-EMP  Packaging and processing        -> product = units x weight and LEFTOVER (used by Packaging and Mozzarella)
+  F-ANA  Analog production               -> ingredients and process (kettle, times, temperature)
+  F-PAN  Bakery cheese production        -> ingredients and process
+  F-AHU  Smoked cheese production        -> raw materials and quantity produced
+  F-DES-E  Product into dehydration      -> cheeses (lot, product, supplier) and salt; generates the lot
+  F-DES-S  Dehydrated product out        -> net weights of the lot that went in; calculates the drying loss
 
-Un registro = un producto / un lote. El lote y su vencimiento se generan con las reglas de produccion.py;
-el lote de los recortes usa la variante 99 del catálogo de codificación ("Recortes"), como en los formularios reales.
-La hoja de salida de deshidratado NO crea un lote nuevo: usa el lote de la entrada.
+One record = one product / one lot. The lot and its expiry are generated with the rules in produccion.py;
+the trimmings lot uses variant 99 of the coding catalog ("Trimmings"), as on the real forms.
+The dehydration output sheet does NOT create a new lot: it uses the input lot.
 """
 import logging
 from datetime import date, datetime, timedelta
@@ -24,37 +24,37 @@ from produccion import hoy, prefijo_lote, kg_por_unidad
 from claves import verificar_operario, area_de_tipo
 from documentos import validar_lote
 
-router = APIRouter(prefix="/prod", tags=["Producción · formularios"])
+router = APIRouter(prefix="/prod", tags=["Production · forms"])
 
 FORMULARIOS = {
-    "F-FRA": "Elaboración de fraccionados",
-    "F-EMP": "Empaque y transformación de quesos",
-    "F-ANA": "Producción de análogo",
-    "F-PAN": "Producción de queso panadero",
-    "F-AHU": "Elaboración de ahumado",
-    "F-DES-E": "Entrada de producto a deshidratado",
-    "F-DES-S": "Salida de producto deshidratado",
-    "F-PAS": "Pasteurización",
+    "F-FRA": "Portioning",
+    "F-EMP": "Cheese packaging and processing",
+    "F-ANA": "Analog production",
+    "F-PAN": "Bakery cheese production",
+    "F-AHU": "Smoked cheese production",
+    "F-DES-E": "Product into dehydration",
+    "F-DES-S": "Dehydrated product out",
+    "F-PAS": "Pasteurization",
 }
-ELABORACION = ("F-ANA", "F-PAN", "F-AHU", "F-PAS")     # ingredientes -> cantidad producida
-TOLERANCIA_KG = 0.05          # diferencias menores se consideran redondeo de la balanza
+ELABORACION = ("F-ANA", "F-PAN", "F-AHU", "F-PAS")     # ingredients -> quantity produced
+TOLERANCIA_KG = 0.05          # smaller differences are treated as scale rounding
 
 
 class Linea(Modelo):
-    tipo: Optional[str] = None            # nombre de la materia prima, tipo de material, aditivo
+    tipo: Optional[str] = None            # raw material name, material type, additive
     lote: Optional[str] = None
     dimensiones: Optional[str] = None
-    detalle: Optional[str] = None         # proveedor del queso, etc.
+    detalle: Optional[str] = None         # cheese supplier, etc.
     cantidad_kg: Optional[float] = None
     unidades: Optional[int] = None
     unidades_desechadas: Optional[int] = None
 
 
 class NuevoRegistro(Modelo):
-    tipo: str                             # Fraccionado, Mozzarella, Panadero... (define la hoja que se usa)
-    catalogo_id: Optional[int] = None     # no aplica en la salida de deshidratado (usa el lote de la entrada)
+    tipo: str                             # Portioning, Mozzarella, Bakery cheese... (defines the sheet used)
+    catalogo_id: Optional[int] = None     # not used in the dehydration output (uses the input lot)
     operario_id: int
-    clave: str = ""                               # PIN del operario: se verifica y nunca se guarda
+    clave: str = ""                               # operator PIN: it is checked and never stored
     fecha_elaboracion: Optional[date] = None
     revisado_por: Optional[str] = None
     materias_primas: list[Linea] = []
@@ -64,23 +64,23 @@ class NuevoRegistro(Modelo):
     materiales: list[Linea] = []
     equipo: dict[str, str] = {}
     responsables: dict[str, str] = {}
-    proceso: dict[str, str] = {}          # marmita, tiempos, temperatura, moldes, cajón...
+    proceso: dict[str, str] = {}          # kettle, times, temperature, molds, bin...
     hora_inicio: Optional[str] = None
     hora_final: Optional[str] = None
     observaciones: Optional[str] = None
     unidades_total: Optional[int] = None
-    lote_origen: Optional[str] = None     # salida de deshidratado: lote que entró
-    tanda: Optional[int] = None           # 1 a 5, la elige el operario (último dígito del lote)
-    lote_manual: Optional[str] = None     # tipos sin código en el catálogo (Análogo Clásico): lote digitado por el operario
+    lote_origen: Optional[str] = None     # dehydration output: the lot that went in
+    tanda: Optional[int] = None           # 1 to 5, chosen by the operator (last digit of the lot)
+    lote_manual: Optional[str] = None     # types with no catalog code (Classic Analog): lot typed in by the operator
 
 
 def resolver_tipo(tipo: str):
-    """tipo -> (formulario, código del proceso). Mozzarella y Empaque comparten la hoja F-EMP."""
+    """tipo -> (form, process code). Mozzarella and Packaging share the F-EMP sheet."""
     t = query("SELECT etiqueta, proceso_codigo, formulario FROM tipos_produccion WHERE etiqueta = %s;", (tipo,), fetch="one")
     if not t:
-        raise HTTPException(status_code=404, detail=f"Tipo de producción '{tipo}' no existe")
+        raise HTTPException(status_code=404, detail=f"Production type '{tipo}' does not exist")
     if t["formulario"] not in FORMULARIOS:
-        raise HTTPException(status_code=400, detail=f"El formulario de {tipo} todavía no está digitalizado")
+        raise HTTPException(status_code=400, detail=f"The {tipo} form is not digitized yet")
     return t["formulario"], t["proceso_codigo"]
 
 
@@ -89,7 +89,7 @@ def suma(lineas, campo="cantidad_kg"):
 
 
 def entrada_deshidratado(lote_origen: str):
-    """Datos de la hoja de entrada (F-DES-E) del lote indicado; 404 si no existe."""
+    """Data from the input sheet (F-DES-E) of the given lot; 404 if it does not exist."""
     e = query(
         """SELECT l.id AS lote_id, l.catalogo_id, l.fecha_vencimiento, r.mp_total_kg, r.proceso, r.fecha_elaboracion,
                   c.producto, c.presentacion
@@ -98,12 +98,12 @@ def entrada_deshidratado(lote_origen: str):
            LEFT JOIN catalogo_codificacion c ON c.id = l.catalogo_id
            WHERE r.formulario = 'F-DES-E' AND l.codigo_lote = %s;""", (lote_origen,), fetch="one")
     if not e:
-        raise HTTPException(status_code=404, detail=f"El lote {lote_origen} no tiene una entrada a deshidratado registrada")
+        raise HTTPException(status_code=404, detail=f"Lot {lote_origen} has no dehydration input recorded")
     return e
 
 
 def calcular(formulario, kg_u, r: NuevoRegistro, mp_origen=None):
-    """Totales y balance de masa del formulario (mismas claves para todas las hojas)."""
+    """Totals and mass balance of the form (same keys for every sheet)."""
     mp = suma(r.materias_primas)
     rec = suma(r.recortes)
     unidades = r.unidades_total
@@ -113,21 +113,21 @@ def calcular(formulario, kg_u, r: NuevoRegistro, mp_origen=None):
         if unidades is None:
             u_lineas = suma(r.producto_terminado, "unidades")
             unidades = int(u_lineas) if u_lineas else (round(pt / kg_u) if kg_u else None)
-        sobrante = rec                                    # lo que sobra: recortes
+        sobrante = rec                                    # leftover: trimmings
         merma = round(mp - pt - rec, 3)
     elif formulario == "F-EMP":
         pt = round(unidades * kg_u, 3) if (unidades is not None and kg_u) else 0.0
-        sobrante = round(mp - pt, 3)                      # lo que sobra de la materia prima
+        sobrante = round(mp - pt, 3)                      # what is left of the raw material
     elif formulario in ELABORACION:
-        mp = round(mp + suma(r.aditivos), 3)              # el total incluye sal, agua y demás
+        mp = round(mp + suma(r.aditivos), 3)              # the total includes salt, water and the rest
         pt = suma(r.producto_terminado)
-        merma = round(mp - pt, 3)                         # pérdida de cocción / evaporación
+        merma = round(mp - pt, 3)                         # cooking / evaporation loss
         unidades = None
     elif formulario == "F-DES-E":
-        mp = round(mp + suma(r.aditivos), 3)              # queso + sal que entran al cajón
+        mp = round(mp + suma(r.aditivos), 3)              # cheese + salt going into the bin
         pt = 0.0
         unidades = None
-    else:                                                 # F-DES-S: lo que sale contra lo que entró
+    else:                                                 # F-DES-S: what goes out versus what went in
         mp = float(mp_origen or 0)
         pt = suma(r.producto_terminado)
         merma = round(mp - pt, 3) if mp_origen is not None else None
@@ -141,19 +141,19 @@ def calcular(formulario, kg_u, r: NuevoRegistro, mp_origen=None):
 def advertencias(formulario, t):
     base = t["sobrante_kg"] if formulario == "F-EMP" else t["merma_kg"]
     if t["mp_total_kg"] and base is not None and base < -TOLERANCIA_KG:
-        return [f"Lo que salió supera a la materia prima en {abs(base):.2f} kg. Revise las cantidades."]
+        return [f"What came out exceeds the raw material by {abs(base):.2f} kg. Check the quantities."]
     return []
 
 
 @router.post("/calcular")
 def vista_previa(r: NuevoRegistro):
-    """Cálculo en vivo para la pantalla (no guarda nada)."""
+    """Live calculation for the screen (saves nothing)."""
     formulario, _ = resolver_tipo(r.tipo)
     kg_u = None
     if r.catalogo_id:
         c = query("SELECT presentacion FROM catalogo_codificacion WHERE id = %s;", (r.catalogo_id,), fetch="one")
         if not c:
-            raise HTTPException(status_code=404, detail="Producto del catálogo no encontrado")
+            raise HTTPException(status_code=404, detail="Catalog product not found")
         kg_u = kg_por_unidad(c["presentacion"])
     mp_origen = float(entrada_deshidratado(r.lote_origen)["mp_total_kg"]) if (formulario == "F-DES-S" and r.lote_origen) else None
     t = calcular(formulario, kg_u, r, mp_origen)
@@ -166,7 +166,7 @@ def _a_hora(txt):
     try:
         return datetime.strptime(txt.strip(), "%H:%M").time()
     except ValueError:
-        raise HTTPException(status_code=400, detail=f"Hora inválida: {txt} (use formato HH:MM)") from None
+        raise HTTPException(status_code=400, detail=f"Invalid time: {txt} (use HH:MM format)") from None
 
 
 def es_lote_manual(tipo: str) -> bool:
@@ -178,23 +178,23 @@ def _validar(formulario, r: NuevoRegistro, manual=False):
     todas = r.materias_primas + r.recortes + r.aditivos + r.producto_terminado + r.materiales
     for l in todas:
         if l.lote and l.lote.strip():
-            validar_lote(l.lote, "El lote")
+            validar_lote(l.lote, "The lot")
     if any((l.cantidad_kg or 0) < 0 or (l.unidades or 0) < 0 or (l.unidades_desechadas or 0) < 0 for l in todas) \
             or (r.unidades_total is not None and r.unidades_total < 0):
-        raise HTTPException(status_code=400, detail="Las cantidades no pueden ser negativas")
+        raise HTTPException(status_code=400, detail="Quantities cannot be negative")
     if formulario != "F-DES-S" and (not r.materias_primas or suma(r.materias_primas) <= 0):
-        raise HTTPException(status_code=400, detail="Indique al menos una materia prima con su cantidad")
+        raise HTTPException(status_code=400, detail="Enter at least one raw material with its quantity")
     if formulario in ("F-FRA", "F-DES-S") + ELABORACION and suma(r.producto_terminado) <= 0:
-        raise HTTPException(status_code=400, detail="Indique la cantidad producida")
+        raise HTTPException(status_code=400, detail="Enter the quantity produced")
     if formulario == "F-EMP" and not r.unidades_total:
-        raise HTTPException(status_code=400, detail="Indique las unidades producidas")
+        raise HTTPException(status_code=400, detail="Enter the units produced")
     if formulario == "F-DES-S" and not r.lote_origen:
-        raise HTTPException(status_code=400, detail="Elija el lote que sale de deshidratado")
+        raise HTTPException(status_code=400, detail="Choose the lot coming out of dehydration")
     if manual:
         if not (r.lote_manual and r.lote_manual.isdigit() and len(r.lote_manual) == 10):
-            raise HTTPException(status_code=400, detail="Digite el lote con los 10 números, sin letras ni espacios")
+            raise HTTPException(status_code=400, detail="Type the lot with all 10 digits, no letters or spaces")
     elif formulario not in ("F-DES-S", "F-PAS") and not r.catalogo_id:
-        raise HTTPException(status_code=400, detail="Elija el producto, la marca y la presentación")
+        raise HTTPException(status_code=400, detail="Choose the product, brand and pack size")
 
 
 @router.post("/registros", status_code=201)
@@ -204,42 +204,42 @@ def guardar_registro(r: NuevoRegistro):
     manual = es_lote_manual(r.tipo)
     _validar(formulario, r, manual)
     salida = formulario == "F-DES-S"
-    pasteur = formulario == "F-PAS"       # no lleva producto del catálogo ni tanda: el lote se genera por día
+    pasteur = formulario == "F-PAS"       # no catalog product or batch: the lot is generated per day
     fecha = r.fecha_elaboracion or hoy()
     if fecha > hoy():
-        raise HTTPException(status_code=400, detail="La fecha de elaboración no puede ser futura")
+        raise HTTPException(status_code=400, detail="The production date cannot be in the future")
     proceso = query("SELECT id FROM procesos WHERE codigo = %s;", (proceso_codigo,), fetch="one")
     if not proceso:
-        raise HTTPException(status_code=404, detail="Proceso no encontrado")
+        raise HTTPException(status_code=404, detail="Process not found")
     if salida:
         origen = entrada_deshidratado(r.lote_origen)
         if query("""SELECT 1 AS ok FROM registros_produccion x JOIN lotes_produccion l ON l.id = x.lote_id
                     WHERE x.formulario = 'F-DES-S' AND l.codigo_lote = %s;""", (r.lote_origen,), fetch="one"):
-            raise HTTPException(status_code=409, detail=f"El lote {r.lote_origen} ya tiene su salida registrada")
+            raise HTTPException(status_code=409, detail=f"Lot {r.lote_origen} already has its output recorded")
         c = query("SELECT * FROM catalogo_codificacion WHERE id = %s;", (origen["catalogo_id"],), fetch="one")
         catalogo_id, venc, mp_origen = origen["catalogo_id"], origen["fecha_vencimiento"], float(origen["mp_total_kg"])
-        # Un lote solo tiene una salida: si se guarda un peso imposible quedaría bloqueado, así que aquí no se deja pasar.
+        # A lot has only one output: if an impossible weight were saved it would be stuck, so it is not allowed here.
         if suma(r.producto_terminado) > mp_origen + TOLERANCIA_KG:
-            raise HTTPException(status_code=400, detail=f"Lo que sale ({suma(r.producto_terminado):g} kg) supera lo que entró "
-                                f"({mp_origen:g} kg). Revise los pesos antes de guardar.")
+            raise HTTPException(status_code=400, detail=f"What goes out ({suma(r.producto_terminado):g} kg) exceeds what went in "
+                                f"({mp_origen:g} kg). Check the weights before saving.")
     elif pasteur:
         c, catalogo_id, venc, mp_origen = None, None, None, None
     elif manual:
         if query("SELECT 1 AS ok FROM lotes_produccion WHERE codigo_lote = %s;", (r.lote_manual,), fetch="one"):
-            raise HTTPException(status_code=409, detail=f"El lote {r.lote_manual} ya está registrado")
+            raise HTTPException(status_code=409, detail=f"Lot {r.lote_manual} is already recorded")
         c, catalogo_id, venc, mp_origen = None, None, None, None
     else:
         permitido = query("SELECT 1 AS ok FROM tipo_produccion_catalogo WHERE tipo_etiqueta = %s AND catalogo_id = %s;",
                           (r.tipo, r.catalogo_id), fetch="one")
         if not permitido:
-            raise HTTPException(status_code=400, detail=f"Ese producto no se produce como {r.tipo}")
+            raise HTTPException(status_code=400, detail=f"That product is not produced as {r.tipo}")
         c = query("SELECT * FROM catalogo_codificacion WHERE id = %s;", (r.catalogo_id,), fetch="one")
         if not c:
-            raise HTTPException(status_code=404, detail="Producto del catálogo no encontrado")
+            raise HTTPException(status_code=404, detail="Catalog product not found")
         catalogo_id, mp_origen = c["id"], None
         venc = fecha + timedelta(days=c["vencimiento_dias"]) if c["vencimiento_dias"] else None
     if not salida and not manual and not pasteur and (r.tanda is None or not 1 <= r.tanda <= 5):
-        raise HTTPException(status_code=400, detail="Elija la tanda (de 1 a 5)")
+        raise HTTPException(status_code=400, detail="Choose the batch (1 to 5)")
     kg_u = kg_por_unidad(c["presentacion"]) if c else None
     t = calcular(formulario, kg_u, r, mp_origen)
     h_ini, h_fin = _a_hora(r.hora_inicio), _a_hora(r.hora_final)
@@ -251,7 +251,7 @@ def guardar_registro(r: NuevoRegistro):
                 if salida:
                     codigo = r.lote_origen
                 elif pasteur:
-                    pref = f"PAS{fecha.strftime('%y')}{fecha.timetuple().tm_yday:03d}"   # PAS + año + día juliano + consecutivo del día
+                    pref = f"PAS{fecha.strftime('%y')}{fecha.timetuple().tm_yday:03d}"   # PAS + year + julian day + daily sequence
                     cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s));", (pref,))
                     cur.execute("SELECT COUNT(*) AS n FROM lotes_produccion WHERE codigo_lote LIKE %s;", (pref + "%",))
                     codigo = f"{pref}{cur.fetchone()['n'] + 1}"
@@ -263,7 +263,7 @@ def guardar_registro(r: NuevoRegistro):
                     n = r.tanda
                     cur.execute("SELECT 1 FROM lotes_produccion WHERE codigo_lote = %s;", (f"{pref}{n}",))
                     if cur.fetchone():
-                        raise HTTPException(status_code=409, detail=f"Ya existe el lote {pref}{n}: la tanda {n} de ese producto ya se registró en esa fecha. Elija otra tanda.")
+                        raise HTTPException(status_code=409, detail=f"Lot {pref}{n} already exists: batch {n} of that product was already recorded on that date. Choose another batch.")
                     codigo = f"{pref}{n}"
                     if formulario == "F-FRA":
                         lote_recortes = f"{c['cod_producto']}99{fecha.strftime('%y')}{fecha.timetuple().tm_yday:03d}{n}"
@@ -303,18 +303,18 @@ def guardar_registro(r: NuevoRegistro):
                 lineas("producto_terminado", r.producto_terminado, lote_defecto=codigo)
                 lineas("material_empaque", r.materiales)
 
-                # Empaque: el % de sobrante alimenta la variable "Porcentaje de mermas de empaque"
+                # Packaging: the leftover % feeds the "Packaging loss percentage" variable
                 if formulario == "F-EMP" and t["merma_pct"] is not None:
                     cur.execute(
                         """INSERT INTO mediciones (lote_id, variable_id, valor_numerico)
                            SELECT %s, v.id, %s FROM variables_control v
-                           WHERE v.proceso_id = %s AND v.nombre = 'Porcentaje de mermas de empaque'
+                           WHERE v.proceso_id = %s AND v.nombre = 'Packaging loss percentage'
                            ON CONFLICT (lote_id, variable_id) DO NOTHING;""",
                         (lote["id"], t["merma_pct"], proceso["id"]))
     except HTTPException:
         raise
     except Exception as e:
-        logging.getLogger("trazabilidad").exception("registros_produccion.py"); raise HTTPException(status_code=400, detail="No se pudo guardar el registro. Intente de nuevo; si sigue fallando avise al administrador.") from e
+        logging.getLogger("trazabilidad").exception("registros_produccion.py"); raise HTTPException(status_code=400, detail="The record could not be saved. Try again; if it keeps failing, tell the administrator.") from e
     return {"registro_id": reg_id, "lote_id": lote["id"], "codigo_lote": codigo, "lote_recortes": lote_recortes,
             "fecha_vencimiento": venc, "fecha_elaboracion": fecha, "formulario": formulario, **t,
             "advertencias": advertencias(formulario, t)}
@@ -322,10 +322,10 @@ def guardar_registro(r: NuevoRegistro):
 
 @router.get("/deshidratado/lotes-abiertos")
 def lotes_deshidratado_abiertos():
-    """Lotes que entraron a deshidratado y todavía no tienen su salida (se eligen con botones en la hoja F-DES-S)."""
+    """Lots that went into dehydration and do not have their output yet (chosen with buttons on the F-DES-S sheet)."""
     return query(
         """SELECT l.codigo_lote AS lote, r.fecha_elaboracion AS fecha_entrada, r.mp_total_kg AS entrada_kg,
-                  r.proceso ->> 'Cajón #' AS cajon, c.producto, c.presentacion
+                  r.proceso ->> 'Bin #' AS cajon, c.producto, c.presentacion
            FROM registros_produccion r
            JOIN lotes_produccion l ON l.id = r.lote_id
            LEFT JOIN catalogo_codificacion c ON c.id = l.catalogo_id

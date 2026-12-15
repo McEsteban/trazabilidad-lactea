@@ -4,4 +4,4 @@ psycopg2-binary==2.9.9
 pydantic==2.9.2
 reportlab==4.2.5
 tzdata
-httpx>=0.27   # solo para las pruebas (TestClient)
+httpx>=0.27   # only for the tests (TestClient)

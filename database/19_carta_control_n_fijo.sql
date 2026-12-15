@@ -1,12 +1,12 @@
--- 19 · Cartas de control con tamaño de subgrupo fijo. Repetible: solo reemplaza la vista, no toca datos. Correr después del 09.
+-- 19 · Control charts with a fixed subgroup size. Repeatable: only replaces the view, does not touch data. Run after 09.
 --
--- Antes (09) las constantes A2, D3 y D4 salían del n de cada día, y los límites subían y bajaban de un día a otro.
--- Ahora cada producto y prueba usa un solo n: el más frecuente entre sus subgrupos de 2 o más muestras
--- (si hay empate, el menor, que da límites más anchos), con tope de 10 como la tabla constantes_spc.
--- Así lsc_x, lic_x, lsc_r y lic_r son líneas rectas, también en los días con una sola muestra.
--- R-barra (r_promedio) se calcula solo con los días que tienen exactamente ese n, para que coincida con las
--- constantes A2, D3 y D4 que se usan (un día con más muestras tiende a dar un rango mayor).
--- Las columnas son las mismas y en el mismo orden (Power BI las usa por nombre); se agrega n_carta al final.
+-- Before (09) the A2, D3 and D4 constants came from each day's n, and the limits went up and down from day to day.
+-- Now each product and test uses a single n: the most frequent among its subgroups of 2 or more samples
+-- (on a tie, the smaller one, which gives wider limits), capped at 10 like the constantes_spc table.
+-- So lsc_x, lic_x, lsc_r and lic_r are straight lines, also on days with a single sample.
+-- R-bar (r_promedio) is computed only with the days that have exactly that n, so it matches the
+-- A2, D3 and D4 constants used (a day with more samples tends to give a larger range).
+-- The columns are the same and in the same order (Power BI uses them by name); n_carta is added at the end.
 CREATE OR REPLACE VIEW vista_carta_control AS
 WITH sub AS (
     SELECT producto, prueba, MAX(unidad) AS unidad, fecha_registro::date AS fecha,

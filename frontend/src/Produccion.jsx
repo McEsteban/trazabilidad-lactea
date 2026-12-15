@@ -4,14 +4,14 @@ import FormularioProduccion from "./FormularioProduccion.jsx";
 import FormularioGenerico from "./FormularioGenerico.jsx";
 import Historial from "./Historial.jsx";
 
-// Las hojas de fraccionado y de empaque (F-FRA y F-EMP) tienen pantalla propia; las demás usan la genérica.
+// The portioning and packaging sheets (F-FRA and F-EMP) have their own screen; the rest use the generic one.
 const HOJAS_PROPIAS = ["F-FRA", "F-EMP"];
 import { comoLista, pedir, mensajeError, Cabecera, Etiqueta, Aviso, Opciones } from "./ui.jsx";
 
-// Producción solo CAPTURA los datos de las hojas en papel de la planta.
-// Las mediciones de calidad (humedad, pH, sal, sensorial...) se hacen en la pestaña Laboratorio.
-// Áreas (tabla tipos_produccion): Fraccionado, Mozzarella, Deshidratado, Empaque, Producción
-// (con Pasteurización, Análogo Clásico, Análogo Mozzarella y Panadero) y Ahumado.
+// Production only CAPTURES the data from the plant's paper sheets.
+// Quality measurements (moisture, pH, salt, sensory...) are done in the Laboratory tab.
+// Areas (tipos_produccion table): Portioning, Mozzarella, Dehydrated, Packaging, Production
+// (with Pasteurization, Classic Analog, Mozzarella Analog and Bakery cheese) and Smoked.
 export default function Produccion() {
   const [tipos, setTipos] = useState([]);
   const [area, setArea] = useState("");
@@ -32,9 +32,9 @@ export default function Produccion() {
   return (
     <div className="min-h-screen bg-stone-50 flex justify-center px-3 py-6">
       <div className="w-full max-w-md">
-        <Cabecera letra="P" titulo="Producción" subtitulo="Captura de formularios · Planta demo" />
+        <Cabecera letra="P" titulo="Production" subtitulo="Form capture · Demo plant" />
         {error && <Aviso>{error}</Aviso>}
-        <Etiqueta>¿Qué área va a registrar?</Etiqueta>
+        <Etiqueta>Which area are you recording?</Etiqueta>
         <div className="mb-3">
           <Opciones valor={area} onChange={(v) => { setArea(v); setSub(""); }} opciones={principales.map((t) => ({ valor: t.etiqueta, etiqueta: t.etiqueta }))} />
         </div>
@@ -43,16 +43,16 @@ export default function Produccion() {
             <Opciones valor={sub} onChange={setSub} opciones={hijos.map((t) => ({ valor: t.etiqueta, etiqueta: t.etiqueta }))} />
           </div>
         )}
-        {!area && <p className="text-sm text-stone-500">Elija el área para empezar. Solo aparecerán los productos que corresponden.</p>}
-        {area && hijos.length > 0 && !sub && <p className="text-sm text-stone-500">Elija el proceso de {area}.</p>}
+        {!area && <p className="text-sm text-stone-500">Choose the area to start. Only the matching products will appear.</p>}
+        {area && hijos.length > 0 && !sub && <p className="text-sm text-stone-500">Choose the {area} process.</p>}
         {elegido?.formulario && (HOJAS_PROPIAS.includes(elegido.formulario)
           ? <FormularioProduccion key={elegido.etiqueta} tipo={elegido.etiqueta} formulario={elegido.formulario} />
           : <FormularioGenerico key={elegido.etiqueta} tipo={elegido.etiqueta} formulario={elegido.formulario} loteManual={!!elegido.lote_manual} />)}
         {elegido && !elegido.formulario && (
-          <Aviso tipo="aviso"><b>{elegido.etiqueta}</b> todavía no está digitalizado: falta incorporar su hoja en papel.</Aviso>
+          <Aviso tipo="aviso"><b>{elegido.etiqueta}</b> is not digitized yet: its paper sheet still needs to be added.</Aviso>
         )}
-        <Historial titulo="Últimos registros de producción" url="/prod/registros?limit=15"
-          fila={(r) => ({ titulo: `${r.tipo_produccion || r.formulario} · lote ${r.codigo_lote}`, detalle: `${[r.producto, r.marca, r.presentacion].filter(Boolean).join(" · ")} · ${new Date(r.fecha_elaboracion).toLocaleDateString("es-CR")}` })}
+        <Historial titulo="Latest production records" url="/prod/registros?limit=15"
+          fila={(r) => ({ titulo: `${r.tipo_produccion || r.formulario} · lot ${r.codigo_lote}`, detalle: `${[r.producto, r.marca, r.presentacion].filter(Boolean).join(" · ")} · ${new Date(r.fecha_elaboracion).toLocaleDateString("en-US")}` })}
           pdf={(r) => `/reportes/produccion/${r.id}.pdf`} />
       </div>
     </div>

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 
-// Se adapta solo a la dirección desde la que se abre la app (PC o iPhone por la IP de la red).
-// En producción se puede indicar con VITE_API_URL; si no, se usa el mismo equipo en el puerto 8000 (tabletas en la red local).
+// Adapts to the address the app is opened from (PC or iPhone via the network IP).
+// In production it can be set with VITE_API_URL; otherwise the same machine on port 8000 is used (tablets on the local network).
 export const API_BASE = (import.meta.env.VITE_API_URL || `http://${window.location.hostname}:8000`).replace(/\/$/, "");
 export const comoLista = (x) => (Array.isArray(x) ? x : []);
-const ERROR_RED = "No se pudo conectar con el servidor. Verifique que el backend esté corriendo.";
+const ERROR_RED = "Could not connect to the server. Check that the backend is running.";
 
 export const selectClasses =
   "w-full text-lg px-3.5 py-3.5 border border-stone-300 rounded-xl bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-teal-300 focus:border-teal-600";
@@ -20,8 +20,8 @@ export async function pedir(url, opciones) {
   if (!res.ok) {
     const e = await res.json().catch(() => ({}));
     throw new Error(typeof e.detail === "string" ? e.detail
-      : res.status >= 500 ? `El servidor tuvo un error (${res.status}). Revise la terminal del backend; puede faltar correr el último script SQL.`
-      : "No se pudo completar la operación");
+      : res.status >= 500 ? `The server had an error (${res.status}). Check the backend terminal; the latest SQL script may need to be run.`
+      : "The operation could not be completed");
   }
   return res.json();
 }
@@ -75,7 +75,7 @@ export function Aviso({ tipo = "error", children }) {
   return <div className={`mb-4 border rounded-xl px-3.5 py-3 text-sm ${c}`}>{children}</div>;
 }
 
-// Botones grandes de una sola opción (ej. tipo de producción, conforme / no conforme)
+// Large single-choice buttons (e.g. production type, conforming / non-conforming)
 export function Opciones({ opciones, valor, onChange }) {
   return (
     <div className="flex gap-2 flex-wrap">
@@ -93,9 +93,9 @@ export function Opciones({ opciones, valor, onChange }) {
 
 export const aNumero = (t) => (t === "" || t === undefined || t === null || isNaN(t) ? null : parseFloat(t));
 export const soloDigitos = (t) => String(t ?? "").replace(/\D/g, "");
-// Campos de cantidades: solo dígitos y UN separador decimal (la coma se vuelve punto). Cualquier letra o símbolo
-// se descarta mientras se escribe, así "1.2.3", "5-3" o "12abc" no pueden quedar en el campo.
-// El signo menos solo se acepta al inicio y solo donde tiene sentido (temperaturas: un congelador está bajo cero).
+// Quantity fields: only digits and ONE decimal separator (a comma becomes a dot). Any letter or symbol
+// is dropped while typing, so "1.2.3", "5-3" or "12abc" can never stay in the field.
+// The minus sign is only accepted at the start and only where it makes sense (temperatures: a freezer is below zero).
 export const soloNumero = (t, { negativo = false } = {}) => {
   let s = String(t ?? "").replace(/,/g, ".");
   const menos = negativo && s.trimStart().startsWith("-");
@@ -106,24 +106,24 @@ export const soloNumero = (t, { negativo = false } = {}) => {
 };
 export const soloTemperatura = (t) => soloNumero(t, { negativo: true });
 
-// Clave (PIN) del operario: firma cada registro. Solo números, oculta, con botón para verla al escribir.
+// Operator PIN: signs each record. Digits only, hidden, with a button to show it while typing.
 export function ClaveOperario({ value, onChange, nombre, className = "" }) {
   const [ver, setVer] = useState(false);
   return (
     <div className={className}>
       <label className="block text-[15px] font-semibold text-stone-800 mt-4 mb-2">
-        Clave de {nombre || "quien registra"} <span className="font-normal text-stone-500">· 4 a 8 números</span>
+        PIN for {nombre || "the person recording"} <span className="font-normal text-stone-500">· 4 to 8 digits</span>
       </label>
       <div className="flex gap-2">
         <input type={ver ? "text" : "password"} inputMode="numeric" pattern="[0-9]*" autoComplete="off" maxLength={8}
           value={value} onChange={(e) => onChange(soloDigitos(e.target.value))} placeholder="••••"
-          aria-label="Clave del operario" className={`${inputClasses} tracking-[0.4em] text-center font-bold`} />
-        <button type="button" onClick={() => setVer((v) => !v)} aria-label={ver ? "Ocultar clave" : "Mostrar clave"}
+          aria-label="Operator PIN" className={`${inputClasses} tracking-[0.4em] text-center font-bold`} />
+        <button type="button" onClick={() => setVer((v) => !v)} aria-label={ver ? "Hide PIN" : "Show PIN"}
           className="px-4 rounded-xl border border-stone-300 bg-white text-stone-600 active:bg-stone-100">
           {ver ? <EyeOff size={20} /> : <Eye size={20} />}
         </button>
       </div>
-      <p className="text-xs text-stone-500 mt-1.5">La clave confirma que usted es quien registra. No la comparta.</p>
+      <p className="text-xs text-stone-500 mt-1.5">The PIN confirms that you are the one recording. Do not share it.</p>
     </div>
   );
 }

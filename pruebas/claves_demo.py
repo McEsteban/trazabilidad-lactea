@@ -1,10 +1,10 @@
 """
-Claves (PIN) de PRUEBA para los scripts de pruebas/ y la carga de datos de demostración.
+TEST PINs for the scripts in pruebas/ and for loading the demo data.
 
-Desde que cada registro se firma con la clave del operario, los scripts que registran cosas necesitan conocerla.
-  asignar_claves(url)   le pone a cada operario una clave de prueba (vía el panel de administración)
-  firmar(cuerpo)        agrega "clave" a los cuerpos que traen operario_id y no traen clave
-Las claves de prueba son predecibles a propósito: SOLO para bases de prueba, nunca en planta.
+Since every record is signed with the operator's PIN, the scripts that record things need to know it.
+  asignar_claves(url)   gives each operator a test PIN (via the admin panel)
+  firmar(cuerpo)        adds "clave" to request bodies that have operario_id but no clave
+Test PINs are predictable on purpose: ONLY for test databases, never in the plant.
 """
 import json
 import os
@@ -14,7 +14,7 @@ ADMIN = os.getenv("TRAZA_ADMIN_CLAVE", "admin-demo")
 
 
 def pin(operario_id) -> str:
-    """Clave de prueba de un operario: 6 dígitos, no trivial (ni repetida ni seguida)."""
+    """An operator's test PIN: 6 digits, not trivial (neither repeated nor sequential)."""
     return str(482000 + int(operario_id))
 
 
@@ -25,7 +25,7 @@ def firmar(cuerpo):
 
 
 def asignar_claves(url: str) -> int:
-    """Asigna la clave de prueba a todos los operarios. Devuelve cuántos."""
+    """Assigns the test PIN to every operator. Returns how many."""
     def admin(metodo, ruta, cuerpo=None):
         rq = urllib.request.Request(url.rstrip("/") + "/admin" + ruta, method=metodo,
                                     data=json.dumps(cuerpo).encode() if cuerpo is not None else None,

@@ -1,7 +1,7 @@
 """
-Trazabilidad Láctea · Pestaña RECEPCIÓN Y DESPACHO de materia prima
-Recepción: proveedor, producto, peso, características físicas. Despacho: salidas con destino.
-Existencias: saldo diario de materia prima por producto y lote (entra = recepción, sale = despacho).
+Dairy Traceability · Raw material RECEIVING AND DISPATCH tab
+Receiving: supplier, product, weight, physical characteristics. Dispatch: outputs with a destination.
+Stock: daily raw material balance per product and lot (in = receiving, out = dispatch).
 """
 import logging
 from fastapi import APIRouter, HTTPException
@@ -30,7 +30,7 @@ class NuevaRecepcionMP(Modelo):
     unidad: str = "kg"
     temperatura: Optional[float] = None
     operario_id: int
-    clave: str = ""                               # PIN del operario: se verifica y nunca se guarda
+    clave: str = ""                               # operator PIN: it is checked and never stored
     observaciones: Optional[str] = None
     caracteristicas: list[CaracteristicaFisica] = []
     chofer: Optional[str] = None
@@ -45,7 +45,7 @@ class NuevoDespachoMP(Modelo):
     unidad: str = "kg"
     destino: str
     operario_id: int
-    clave: str = ""                               # PIN del operario: se verifica y nunca se guarda
+    clave: str = ""                               # operator PIN: it is checked and never stored
     observaciones: Optional[str] = None
     chofer: Optional[str] = None
     hora_llegada: Optional[str] = None
@@ -60,21 +60,21 @@ def caracteristicas():
 
 @router.post("/recepciones", status_code=201)
 def registrar_recepcion(r: NuevaRecepcionMP):
-    verificar_operario(r.operario_id, r.clave, "Recepción")
+    verificar_operario(r.operario_id, r.clave, "Receiving")
     lote = r.lote_mp.strip()
     if not lote:
-        raise HTTPException(status_code=400, detail="Falta el lote del proveedor")
-    validar_lote(lote, "El lote del proveedor")
+        raise HTTPException(status_code=400, detail="The supplier lot is missing")
+    validar_lote(lote, "The supplier lot")
     if r.cantidad <= 0:
-        raise HTTPException(status_code=400, detail="El peso debe ser mayor que cero")
-    validar_temperatura(r.temperatura, "La temperatura del producto")
-    validar_temperatura(r.temperatura_camion, "La temperatura del camión")
+        raise HTTPException(status_code=400, detail="The weight must be greater than zero")
+    validar_temperatura(r.temperatura, "The product temperature")
+    validar_temperatura(r.temperatura_camion, "The truck temperature")
     conocidas = {c["nombre"] for c in query("SELECT nombre FROM caracteristicas_fisicas;")}
     desconocida = [c.caracteristica for c in r.caracteristicas if c.caracteristica not in conocidas]
     if desconocida:
-        raise HTTPException(status_code=400, detail=f"Característica desconocida: {', '.join(desconocida)}")
+        raise HTTPException(status_code=400, detail=f"Unknown characteristic: {', '.join(desconocida)}")
     if query("SELECT 1 AS ok FROM recepcion_materia_prima WHERE lote_mp = %s;", (lote,), fetch="one"):
-        raise HTTPException(status_code=409, detail=f"El lote {lote} ya fue recibido")
+        raise HTTPException(status_code=409, detail=f"Lot {lote} was already received")
     try:
         with get_conn() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -96,7 +96,7 @@ def registrar_recepcion(r: NuevaRecepcionMP):
     except HTTPException:
         raise
     except Exception as e:
-        logging.getLogger("trazabilidad").exception("materia_prima.py"); raise HTTPException(status_code=400, detail="No se pudo registrar la recepción. Intente de nuevo; si sigue fallando avise al administrador.") from e
+        logging.getLogger("trazabilidad").exception("materia_prima.py"); raise HTTPException(status_code=400, detail="The receipt could not be recorded. Try again; if it keeps failing, tell the administrator.") from e
     no_conformes = [c.caracteristica for c in r.caracteristicas if not c.conforme]
     return {**nueva, "lote_mp": lote, "no_conformes": no_conformes, "movimiento_id": mov_id}
 
@@ -119,7 +119,7 @@ def listar_recepciones(limit: int = 30, desde: Optional[date] = None, hasta: Opt
 
 @router.get("/lotes-disponibles")
 def lotes_disponibles():
-    """Lotes recibidos que todavía tienen saldo para despachar (se muestran como botones)."""
+    """Received lots that still have a balance to dispatch (shown as buttons)."""
     return query(
         """SELECT r.lote_mp, r.producto, r.cantidad AS recibido, r.unidad, p.nombre AS proveedor,
                   r.cantidad - COALESCE((SELECT SUM(d.cantidad) FROM despachos_materia_prima d WHERE d.lote_mp = r.lote_mp), 0) AS saldo
@@ -130,23 +130,23 @@ def lotes_disponibles():
 
 @router.post("/despachos", status_code=201)
 def registrar_despacho(d: NuevoDespachoMP):
-    verificar_operario(d.operario_id, d.clave, "Recepción")
-    validar_lote(d.lote_mp, "El lote de materia prima")
+    verificar_operario(d.operario_id, d.clave, "Receiving")
+    validar_lote(d.lote_mp, "The raw material lot")
     if d.cantidad <= 0 or not d.destino.strip():
-        raise HTTPException(status_code=400, detail="Indique la cantidad y el destino")
-    validar_temperatura(d.temperatura_camion, "La temperatura del camión")
+        raise HTTPException(status_code=400, detail="Enter the quantity and the destination")
+    validar_temperatura(d.temperatura_camion, "The truck temperature")
     try:
         with get_conn() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s));", ("mp-" + d.lote_mp,))
                 sd = saldo_mp(cur, d.lote_mp)
                 if sd is None:
-                    raise HTTPException(status_code=404, detail=f"El lote {d.lote_mp} no está registrado en recepción")
+                    raise HTTPException(status_code=404, detail=f"Lot {d.lote_mp} is not recorded in receiving")
                 recibido, despachado, unidad, producto = sd
                 saldo = recibido - despachado
                 if d.cantidad > saldo + 1e-9:
-                    raise HTTPException(status_code=409, detail=f"No se puede despachar {d.cantidad:g} {unidad}: del lote {d.lote_mp} "
-                                        f"solo quedan {saldo:g} {unidad} (recibido {recibido:g}, ya despachado {despachado:g}).")
+                    raise HTTPException(status_code=409, detail=f"Cannot dispatch {d.cantidad:g} {unidad}: lot {d.lote_mp} "
+                                        f"only has {saldo:g} {unidad} left (received {recibido:g}, already dispatched {despachado:g}).")
                 cur.execute(
                     """INSERT INTO despachos_materia_prima (lote_mp, cantidad, unidad, destino, operario_id, observaciones)
                        VALUES (%s,%s,%s,%s,%s,%s) RETURNING id, fecha_registro;""",
@@ -159,7 +159,7 @@ def registrar_despacho(d: NuevoDespachoMP):
     except HTTPException:
         raise
     except Exception as e:
-        logging.getLogger("trazabilidad").exception("materia_prima.py"); raise HTTPException(status_code=400, detail="No se pudo registrar el despacho. Intente de nuevo; si sigue fallando avise al administrador.") from e
+        logging.getLogger("trazabilidad").exception("materia_prima.py"); raise HTTPException(status_code=400, detail="The dispatch could not be recorded. Try again; if it keeps failing, tell the administrator.") from e
     return {**nuevo, "movimiento_id": mov_id, "total_despachado": despachado + d.cantidad, "recibido": recibido,
             "saldo": recibido - despachado - d.cantidad, "unidad": unidad}
 
@@ -173,7 +173,7 @@ def listar_despachos(limit: int = 30, desde: Optional[date] = None, hasta: Optio
            ORDER BY d.fecha_registro DESC LIMIT %s;""", (desde, desde, hasta, hasta, min(max(limit, 1), 200)))
 
 
-# ---------------- Existencias de materia prima (solo lectura) ----------------
+# ---------------- Raw material stock (read-only) ----------------
 SQL_EXISTENCIAS = """
 WITH lotes AS (
     SELECT r.lote_mp, r.producto, r.unidad, COALESCE(p.nombre, '—') AS proveedor,
@@ -197,8 +197,8 @@ ORDER BY l.dia_rec, l.lote_mp;
 
 @router.get("/existencias")
 def existencias(fecha: Optional[date] = None, solo_con_saldo: bool = True):
-    """Saldo de materia prima al día `fecha`: lo que entra suma y lo que sale resta; el saldo inicial de un día es el final del anterior.
-    Agrupado por producto, con el detalle por lote del más viejo al más nuevo (el primero en entrar es el primero en salir)."""
+    """Raw material balance as of `fecha`: what comes in adds and what goes out subtracts; a day's opening balance is the previous day's closing one.
+    Grouped by product, with per-lot detail from oldest to newest (first in, first out)."""
     f = fecha or hoy()
     grupos: dict = {}
     for r in query(SQL_EXISTENCIAS, {"f": f}):

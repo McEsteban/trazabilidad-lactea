@@ -69,7 +69,7 @@ BEGIN
 
     SELECT proceso_id INTO v_proceso_id FROM lotes_produccion WHERE id = v_lote_id;
 
-    -- ¿Alguna medición de este lote está fuera de rango?
+    -- Is any measurement of this lot out of range?
     SELECT EXISTS (
         SELECT 1 FROM mediciones WHERE lote_id = v_lote_id AND dentro_rango = FALSE
     ) INTO v_tiene_fuera_rango;
@@ -79,7 +79,7 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    -- ¿Ya se completaron todas las variables numéricas confirmadas del proceso?
+    -- Have all confirmed numeric variables of the process been completed?
     SELECT COUNT(*) INTO v_total_variables
     FROM variables_control
     WHERE proceso_id = v_proceso_id AND tipo_dato = 'numerico' AND confirmado = TRUE AND activo;
@@ -116,7 +116,7 @@ BEGIN
     IF v_min IS NOT NULL AND v_max IS NOT NULL AND NEW.valor_numerico IS NOT NULL THEN
         NEW.dentro_rango := (NEW.valor_numerico >= v_min AND NEW.valor_numerico <= v_max);
     ELSE
-        NEW.dentro_rango := NULL; -- variable no numérica o sin rango definido
+        NEW.dentro_rango := NULL; -- non-numeric variable or no range defined
     END IF;
 
     RETURN NEW;
@@ -137,7 +137,7 @@ BEGIN
     IF NEW.dentro_rango = FALSE THEN
         SELECT nombre INTO v_nombre FROM variables_control WHERE id = NEW.variable_id;
         INSERT INTO alertas (medicion_id, mensaje)
-        VALUES (NEW.id, format('%s fuera de rango: valor %s', v_nombre, NEW.valor_numerico));
+        VALUES (NEW.id, format('%s out of range: value %s', v_nombre, NEW.valor_numerico));
     END IF;
     RETURN NEW;
 END;

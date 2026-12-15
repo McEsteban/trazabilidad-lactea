@@ -1,9 +1,9 @@
 """
-Pruebas unitarias (sin base de datos) de:
-  - las claves de autorización de los operarios (backend/claves.py)
-  - el rechazo de textos que no son números en los campos numéricos (backend/modelos.py)
+Unit tests (no database needed) for:
+  - the operators' authorization PINs (backend/claves.py)
+  - rejecting non-numeric text in numeric fields (backend/modelos.py)
 
-Uso, desde la carpeta del proyecto:
+Usage, from the project folder:
   backend/.venv/Scripts/python -m unittest pruebas/test_claves_y_numeros.py -v      (Windows)
   backend/.venv/bin/python -m unittest pruebas/test_claves_y_numeros.py -v          (Linux/macOS)
 """
@@ -12,7 +12,7 @@ import sys
 import types
 import unittest
 
-# backend/ en la ruta y una base de datos FALSA en memoria (database.py se conecta a PostgreSQL al importarse)
+# backend/ on the path and a FAKE in-memory database (database.py connects to PostgreSQL on import)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend"))
 OPERARIOS: dict[int, dict] = {}
 AREAS: set[tuple[int, str]] = set()
@@ -40,7 +40,7 @@ from modelos import Modelo  # noqa: E402
 
 
 def estado(fn, *a, **k):
-    """Código HTTP que lanza fn (200 si no lanza nada)."""
+    """HTTP status raised by fn (200 if it raises nothing)."""
     try:
         fn(*a, **k)
         return 200
@@ -48,18 +48,18 @@ def estado(fn, *a, **k):
         return e.status_code
 
 
-class Huella(unittest.TestCase):
-    def test_la_clave_no_queda_en_la_huella(self):
+class PinHash(unittest.TestCase):
+    def test_pin_is_not_in_the_hash(self):
         h = claves.generar_huella("2580")
         self.assertTrue(h.startswith("scrypt$"))
         partes = h.split("$")                               # scrypt$N$r$p$sal$hash
         self.assertEqual(len(partes), 6)
-        self.assertEqual((len(partes[4]), len(partes[5])), (32, 64))   # solo sal y huella en hexadecimal
+        self.assertEqual((len(partes[4]), len(partes[5])), (32, 64))   # only salt and hash, in hex
 
-    def test_misma_clave_da_huellas_distintas_por_la_sal(self):
+    def test_same_pin_gives_different_hashes_due_to_salt(self):
         self.assertNotEqual(claves.generar_huella("2580"), claves.generar_huella("2580"))
 
-    def test_coincide(self):
+    def test_matches(self):
         h = claves.generar_huella("739154")
         self.assertTrue(claves.coincide("739154", h))
         self.assertFalse(claves.coincide("739155", h))
@@ -67,81 +67,81 @@ class Huella(unittest.TestCase):
         self.assertFalse(claves.coincide("739154", "md5$1$2$3$aa$bb"))
 
 
-class Formato(unittest.TestCase):
-    def test_acepta(self):
+class PinFormat(unittest.TestCase):
+    def test_accepts(self):
         for c in ("2580", "739154", "10293847", " 4826 "):
             self.assertEqual(estado(claves.validar_formato, c), 200, c)
 
-    def test_rechaza(self):
+    def test_rejects(self):
         for c in ("", None, "12a4", "12 34", "123", "123456789", "-1234", "1.234", "1111", "1234", "4321", "56789", "٣٤٥٦"):
             self.assertEqual(estado(claves.validar_formato, c), 400, repr(c))
 
 
-class Verificacion(unittest.TestCase):
+class Verification(unittest.TestCase):
     def setUp(self):
         OPERARIOS.clear(); AREAS.clear(); claves._fallos.clear()
         OPERARIOS[1] = {"id": 1, "nombre": "Ana Rojas", "activo": True, "clave_hash": claves.generar_huella("2580")}
         OPERARIOS[2] = {"id": 2, "nombre": "Luis Pérez", "activo": True, "clave_hash": None}
-        OPERARIOS[3] = {"id": 3, "nombre": "Inactivo", "activo": False, "clave_hash": claves.generar_huella("2580")}
-        AREAS.update({(1, "Laboratorio"), (2, "Laboratorio")})
+        OPERARIOS[3] = {"id": 3, "nombre": "Inactive", "activo": False, "clave_hash": claves.generar_huella("2580")}
+        AREAS.update({(1, "Laboratory"), (2, "Laboratory")})
 
-    def test_clave_correcta(self):
-        self.assertEqual(claves.verificar_operario(1, "2580", "Laboratorio"), {"id": 1, "nombre": "Ana Rojas"})
+    def test_correct_pin(self):
+        self.assertEqual(claves.verificar_operario(1, "2580", "Laboratory"), {"id": 1, "nombre": "Ana Rojas"})
 
-    def test_clave_de_otro_operario_no_sirve(self):
+    def test_another_operators_pin_does_not_work(self):
         OPERARIOS[2]["clave_hash"] = claves.generar_huella("9173")
         self.assertEqual(estado(claves.verificar_operario, 1, "9173"), 401)
 
-    def test_clave_incorrecta_o_vacia(self):
+    def test_wrong_or_empty_pin(self):
         self.assertEqual(estado(claves.verificar_operario, 1, "2581"), 401)
         self.assertEqual(estado(claves.verificar_operario, 1, ""), 401)
         self.assertEqual(estado(claves.verificar_operario, 1, None), 401)
 
-    def test_sin_clave_asignada(self):
+    def test_no_pin_assigned(self):
         self.assertEqual(estado(claves.verificar_operario, 2, "2580"), 403)
 
-    def test_inactivo_o_inexistente(self):
+    def test_inactive_or_nonexistent(self):
         self.assertEqual(estado(claves.verificar_operario, 3, "2580"), 404)
         self.assertEqual(estado(claves.verificar_operario, 99, "2580"), 404)
 
-    def test_fuera_de_su_area(self):
-        self.assertEqual(estado(claves.verificar_operario, 1, "2580", "Recepción"), 403)
+    def test_outside_their_area(self):
+        self.assertEqual(estado(claves.verificar_operario, 1, "2580", "Receiving"), 403)
 
-    def test_bloqueo_tras_varios_fallos(self):
+    def test_lockout_after_several_failures(self):
         for _ in range(claves.MAX_FALLOS):
             self.assertEqual(estado(claves.verificar_operario, 1, "0000"), 401)
-        # bloqueado: ni siquiera la clave correcta entra hasta que pase el tiempo
+        # locked: not even the correct PIN gets in until the time has passed
         self.assertEqual(estado(claves.verificar_operario, 1, "2580"), 429)
-        # el bloqueo es por operario: los demás siguen trabajando
+        # the lockout is per operator: everyone else keeps working
         OPERARIOS[2]["clave_hash"] = claves.generar_huella("9173")
         self.assertEqual(estado(claves.verificar_operario, 2, "9173"), 200)
-        claves._fallos[1]["hasta"] = 0            # pasó el tiempo
+        claves._fallos[1]["hasta"] = 0            # time has passed
         self.assertEqual(estado(claves.verificar_operario, 1, "2580"), 200)
 
-    def test_un_acierto_reinicia_el_conteo(self):
+    def test_a_success_resets_the_count(self):
         for _ in range(claves.MAX_FALLOS - 1):
             estado(claves.verificar_operario, 1, "0000")
         claves.verificar_operario(1, "2580")
-        self.assertEqual(estado(claves.verificar_operario, 1, "0000"), 401)   # vuelve a contar desde cero
+        self.assertEqual(estado(claves.verificar_operario, 1, "0000"), 401)   # counts from zero again
         self.assertEqual(estado(claves.verificar_operario, 1, "2580"), 200)
 
-    def test_guardar_clave(self):
+    def test_save_pin(self):
         claves.guardar_clave(2, "8462")
         self.assertTrue(claves.coincide("8462", OPERARIOS[2]["clave_hash"]))
         self.assertEqual(estado(claves.guardar_clave, 2, "1111"), 400)
 
 
-class CamposNumericos(unittest.TestCase):
+class NumericFields(unittest.TestCase):
     class Peso(Modelo):
         cantidad: float
         unidades: int = 0
 
-    def test_acepta_numeros(self):
+    def test_accepts_numbers(self):
         self.assertEqual(self.Peso.model_validate_json('{"cantidad": 12.5, "unidades": 3}').cantidad, 12.5)
         self.assertEqual(self.Peso.model_validate_json('{"cantidad": "7"}').cantidad, 7.0)
 
-    def test_rechaza_letras(self):
-        # (Pydantic en modo flexible sí convierte el JSON true en 1; desde la pantalla no se puede enviar.)
+    def test_rejects_letters(self):
+        # (Pydantic in lax mode does convert JSON true to 1; the screen cannot send it.)
         for v in ('"12abc"', '"abc"', '"nan"', '"NaN"', '"inf"', '"-Infinity"', '""', "null", '"1,5"', '"5-3"'):
             with self.assertRaises(ValidationError, msg=v):
                 self.Peso.model_validate_json('{"cantidad": %s}' % v)

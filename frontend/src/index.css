@@ -2,5 +2,5 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Edge agrega su propio botón para ver la clave; la app ya tiene el suyo */
+/* Edge adds its own show-password button; the app already has one */
 input::-ms-reveal, input::-ms-clear { display: none; }
