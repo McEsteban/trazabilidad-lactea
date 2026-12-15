@@ -11,6 +11,7 @@ Cada producto queda con un **número de lote** y se puede rastrear de punta a pu
 > son **ficticios** («Lácteos Demo S.A.» no existe). Los códigos de formulario (F-FRA, F-EMP…) también son inventados.
 > El proyecto nació como práctica profesional en una planta real; esta copia no contiene ningún dato de esa empresa.
 
+[![Pruebas](https://github.com/McEsteban/trazabilidad-lactea/actions/workflows/pruebas.yml/badge.svg)](https://github.com/McEsteban/trazabilidad-lactea/actions/workflows/pruebas.yml)
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)

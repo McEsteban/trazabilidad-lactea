@@ -250,3 +250,5 @@ if s!=429: R[-1]=(*R[-1][:4],False,f'esperaba 429 (bloqueado), llegó {s}')
 fallos=[r for r in R if not r[4]]
 print(f'\nTOTAL {len(R)} pruebas · OK {len(R)-len(fallos)} · CON PROBLEMA {len(fallos)}\n')
 for r in fallos: print(f'[{r[0]}] {r[1]} | esperaba {r[2]} -> HTTP {r[3]} | {r[5]}')
+import sys
+sys.exit(1 if fallos else 0)

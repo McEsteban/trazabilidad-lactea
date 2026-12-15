@@ -68,3 +68,5 @@ borradas = {k: antes[k] - despues[k] for k in antes if despues[k] < antes[k]}
 print('FILAS BORRADAS:', borradas or 'ninguna')
 sigue = psql("select count(*) from operarios where activo").strip()
 print('Operarios activos (no deben haber sido desactivados):', sigue)
+import sys
+sys.exit(1 if (mal or borradas or not antes) else 0)
